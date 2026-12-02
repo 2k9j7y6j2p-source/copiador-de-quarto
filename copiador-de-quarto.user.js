@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.44
+// @version      3.0.46
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Copiador de Quarto]';
-  const VERSION = '3.0.44';
+  const VERSION = '3.0.46';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -71,6 +71,7 @@
     [994, 'inventory'],          // inventário de mobis (em fragmentos)
     [1032, 'catalogIndex'],      // árvore de páginas do catálogo
     [804, 'catalogPage'],        // ofertas de uma página do catálogo
+    [1866, 'catalogPublished'],  // o hotel atualizou o catálogo (o jogo esquece as páginas que guardou)
     [869, 'purchaseOk'],
     [1404, 'purchaseError'],
     [3770, 'purchaseNotAllowed'],
@@ -106,7 +107,7 @@
   };
 
   // Pacotes que podem ter dados extras no fim: não exigem que todos os bytes sejam lidos.
-  const LOOSE = new Set(['roomInfo', 'wiredTrigger', 'wiredAction', 'wiredCondition', 'wiredAddon', 'wiredSelector', 'wiredVariable', 'wiredSaved', 'wiredVars', 'catalogIndex', 'catalogPage', 'purchaseOk', 'purchaseError', 'purchaseNotAllowed',
+  const LOOSE = new Set(['roomInfo', 'wiredTrigger', 'wiredAction', 'wiredCondition', 'wiredAddon', 'wiredSelector', 'wiredVariable', 'wiredSaved', 'wiredVars', 'catalogIndex', 'catalogPage', 'catalogPublished', 'purchaseOk', 'purchaseError', 'purchaseNotAllowed',
     'notEnoughBalance', 'limitedSoldOut', 'notification', 'whisper', 'userInfo', 'heightmap', 'heightmapScan', 'stackMap', 'units', 'unitRemove']);
 
   const COPY_KEY = 'copiadorDeQuarto.copia.v1';
@@ -605,6 +606,7 @@
       for (let i = 0; i < n; i++) page.offers.push(readOffer(r));
       return page;
     },
+    catalogPublished: () => ({}),
     purchaseOk: () => ({}),
     purchaseError: (r) => ({ code: r.int() }),
     purchaseNotAllowed: (r) => ({ code: r.int() }),
@@ -2408,6 +2410,363 @@
     if (refused.length) ctx.log(`– Ignorados (o hotel não vendeu): ${refused.join(', ')}`);
     ctx.log(`Compras terminadas: ${bought} mobis.`);
     return 'confirmed';
+  }
+
+  // ---------------------------------------------------------------- 💎 compra rápida no catálogo (raros, liquidação…)
+  // Pedido dela (2026-11-28): ligar e deixar olhando uma aba do catálogo (raros, a aba nova da liquidação…); quando aparece
+  // um item novo, comprar na hora a quantidade escolhida, sem precisar abrir o catálogo.
+  // · A aba: uma que já existe (escolhida na lista) ou pelo nome, e aí vale também a aba que ainda vai aparecer.
+  // · Novo = um item que eu nunca vi nas abas vigiadas desde que você ligou. O que eu vi não sai mais da lista: se a aba
+  //   vier vazia por um instante (o hotel atualizando o catálogo), quando os itens voltarem não compro tudo de novo.
+  //   Uma aba vigiada que aparece depois de ligar é toda nova.
+  // · "comprar também o que já está na aba": já compra o que está lá quando você liga.
+  // · Fica guardado no navegador: se o hotel cair ou reiniciar (as novidades costumam sair depois da manutenção), ao
+  //   voltar eu continuo e compro o que entrou enquanto você estava fora.
+  // 3.0.46 (2026-12-02), pedido dela: "esse botão faz você ficar lendo o catálogo na aba RAROS, EDIÇÃO LIMITADA e, quando
+  //   surgir algo novo, você compra automaticamente sem perguntar".
+  //   · Vigia várias abas pelo nome (separados por vírgula); já vem "raros, edição limitada".
+  //   · Ligar não pergunta mais nada (só quando "comprar também o que já está na aba" vai gastar na hora).
+  //   · As abas vigiadas são pedidas todas de uma vez, e na hora em que o hotel avisa que atualizou o catálogo.
+  //   · "Antes de aparecer um raro sempre aparece um anúncio": com a vigia ligada, fecho o anúncio do hotel na hora.
+  const RAROS_KEY = 'copiadorDeQuarto.raros.v1';
+  const RR_MAX_PAGINAS = 12;            // mais que isso: olho só as primeiras e peço para escolher a aba
+  const RR_PAUSA_COMPRA = 1100;         // o hotel ignora compras com menos de 1 s entre elas
+  const RR_ABAS_PADRAO = 'raros, edição limitada';
+  const RR_GUARDA = ['on', 'qtd', 'intervalo', 'limite', 'soAvisar', 'jaTem', 'fechaAnuncio', 'alvo', 'base', 'gasto', 'ligouEm'];
+  const RR = Object.assign(
+    { on: false, qtd: 1, intervalo: 1000, limite: 0, soAvisar: false, jaTem: false, fechaAnuncio: true, alvo: { tipo: 'nome', texto: RR_ABAS_PADRAO }, base: {}, gasto: 0, ligouEm: 0 },
+    store.get(RAROS_KEY) || {},
+    { rodando: false, paginas: [], todas: [], indiceEm: 0, republicou: false, olhadas: 0, ultima: 0, fila: [], comprando: false,
+      proxCompra: 0, log: [], erro: '', falhou: '', aviso: '', vistas: {}, compras: [], acorda: null, todasVer: 0, pubEm: 0, fechados: 0 });
+  // quem guardou a aba padrão antiga ("raro") passa para as duas abas novas
+  if (RR.alvo && RR.alvo.tipo === 'nome' && RR.alvo.texto === 'raro') RR.alvo = { tipo: 'nome', texto: RR_ABAS_PADRAO };
+  const RR_PONTOS = { 0: 'duckets', 5: 'diamantes' };
+  function rrSalva() { const o = {}; for (const k of RR_GUARDA) o[k] = RR[k]; store.set(RAROS_KEY, o); }
+  function rrLog(msg) {
+    RR.log.push(`${new Date().toTimeString().slice(0, 8)}  ${msg}`);
+    if (RR.log.length > 200) RR.log.splice(0, RR.log.length - 200);
+    console.info(TAG, '💎', msg);
+    rrRender();
+  }
+  // o que a oferta entrega (o mesmo item com outro número de oferta continua sendo o mesmo item)
+  const rrAss = (o) => o.products.map((p) => `${p.type}:${p.spriteId == null ? '' : p.spriteId}:${p.extra || ''}`).join('+') || `oferta:${o.offerId}`;
+  function rrNome(o) {
+    const p = o.products[0];
+    const kind = p && (p.type === 's' ? 'floor' : p.type === 'i' ? 'wall' : null);
+    if (kind) {
+      const f = S.furni[kind] && S.furni[kind].get(p.spriteId);
+      if (f && f.name) return f.name;
+    }
+    return o.name || `oferta ${o.offerId}`;
+  }
+  function rrPreco(c, p, t) {
+    const a = [];
+    if (c) a.push(`${c} moeda${c === 1 ? '' : 's'}`);
+    if (p) a.push(`${p} ${RR_PONTOS[t] || 'pontos'}`);
+    return a.join(' + ') || 'grátis';
+  }
+  // os nomes digitados, separados por vírgula ("raros, edição limitada")
+  const rrNomes = (t) => String(t || '').split(/[,;]+/).map((s) => s.trim()).filter((s) => semAcento(s).trim());
+  const rrAspas = (l) => l.map((s) => `“${s}”`).join(' e ');
+  const rrAlvoTxt = () => RR.alvo.tipo === 'id' ? `a aba “${RR.alvo.nome || RR.alvo.id}”`
+    : `as abas com ${rrAspas(rrNomes(RR.alvo.texto)) || '“”'} no nome`;
+  // a aba é vigiada? (as de dentro dela também são)
+  function rrMarca(n, porId) {
+    const a = RR.alvo;
+    if (a.tipo === 'id') return porId ? n.pageId === a.id : semAcento(n.caption || n.name) === semAcento(a.nome);
+    const nome = semAcento(`${n.name} ${n.caption}`);
+    return rrNomes(a.texto).some((t) => new RegExp('\\b' + semAcento(t).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(nome));
+  }
+
+  // Lê a lista de abas do catálogo e acha as vigiadas.
+  async function rrIndice() {
+    const idx = waitFor(['catalogIndex'], null, 10000);
+    send(OUT.CATALOG_INDEX, (w) => w.str('NORMAL'));
+    const res = await idx;
+    if (!res) throw new Error('o catálogo não respondeu');
+    const todas = [];
+    const walk = (n, path, dentro, porId) => {
+      const nome = n.caption || n.name || String(n.pageId);
+      const aqui = n.pageId > 0 ? (path ? path + ' › ' + nome : nome) : path;
+      const marca = dentro || rrMarca(n, porId);
+      if (n.pageId > 0) { todas.push({ id: n.pageId, nome: aqui, curto: nome, vigia: marca }); CATNAMES.set(n.pageId, aqui); }
+      n.children.forEach((c) => walk(c, aqui, marca, porId));
+    };
+    walk(res.data.root, '', false, true);
+    // a aba escolhida mudou de número (o hotel refez o catálogo): procura pelo nome dela
+    if (RR.alvo.tipo === 'id' && RR.alvo.nome && !todas.some((p) => p.vigia)) { todas.length = 0; walk(res.data.root, '', false, false); }
+    const achadas = todas.filter((p) => p.vigia);
+    RR.todas = todas;
+    RR.todasVer++;
+    RR.paginas = achadas.slice(0, RR_MAX_PAGINAS).map((p) => ({ id: p.id, nome: p.nome }));
+    RR.aviso = achadas.length > RR_MAX_PAGINAS ? `${achadas.length} abas com esse nome: olho só as ${RR_MAX_PAGINAS} primeiras. Escolha a aba certa na lista.` : '';
+    RR.indiceEm = Date.now();
+    rrRender();
+    return RR.paginas;
+  }
+  // Pede uma aba ao hotel (o que vem é lido no listen() abaixo).
+  async function rrOlha(pageId) {
+    const p = waitFor(['catalogPage'], (k, d) => d.pageId === pageId, 4000);
+    send(OUT.CATALOG_PAGE, (w) => w.int(pageId).int(-1).str('NORMAL'));
+    return !!(await p);
+  }
+  listen((kind, d) => {
+    if (kind === 'catalogPublished') {
+      if (!RR.on || Date.now() - RR.pubEm < 3000) return;
+      RR.pubEm = Date.now();
+      RR.republicou = true;
+      rrLog('O hotel atualizou o catálogo: olhando as abas agora');
+      rrAcorda();
+      return;
+    }
+    if (kind === 'userInfo') { // conectou de novo (o hotel voltou): a vigia continua de onde parou
+      if (RR.on) setTimeout(() => { if (RR.on && !RR.rodando && connected()) { rrLog(`Conectado: continuo vigiando ${rrAlvoTxt()}`); rrLoop(); rrCompra(); } }, 1500);
+      rrVigiaAnuncios();
+      return;
+    }
+    if (kind !== 'catalogPage' || !RR.paginas.some((p) => p.id === d.pageId)) return;
+    RR.vistas[d.pageId] = d.offers;
+    if (RR.on) rrPagina(d);
+  });
+  function rrPagina(d) {
+    const id = String(d.pageId);
+    const agora = [...new Set(d.offers.map(rrAss))];
+    const onde = CATNAMES.get(d.pageId) || `aba ${d.pageId}`;
+    if (RR.base[id] === null) { // primeira vez que vejo esta aba depois de ligar: o que está nela não é novo
+      RR.base[id] = agora;
+      rrSalva();
+      rrLog(`De olho em ${onde}: ${agora.length} item(ns) que já estavam lá`);
+      return;
+    }
+    const nova = !(id in RR.base);
+    const visto = new Set();
+    for (const v of Object.values(RR.base)) if (v) for (const s of v) visto.add(s);
+    const novos = [];
+    for (const o of d.offers) { const s = rrAss(o); if (!visto.has(s)) { visto.add(s); novos.push(o); } }
+    if (nova) rrLog(`Olhando ${onde}: ${novos.length} de ${agora.length} item(ns) contam como novos`);
+    RR.base[id] = [...new Set([...(RR.base[id] || []), ...agora])];
+    if (nova || novos.length) rrSalva();
+    for (const o of novos) rrNovo(o, d.pageId);
+  }
+  function rrNovo(o, pageId) {
+    const nome = rrNome(o);
+    const por = Math.max(1, (o.products[0] && o.products[0].count) || 1);
+    const ltd = o.products.some((p) => p.limited);
+    const preco = rrPreco(o.credits, o.points, o.pointsType);
+    const onde = CATNAMES.get(pageId) || `aba ${pageId}`;
+    if (ltd && o.products.every((p) => !p.limited || p.limitedLeft === 0)) { rrLog(`💎 Novo em ${onde}: ${nome} (${preco}), mas já esgotou`); return; }
+    if (RR.soAvisar || !(RR.qtd > 0)) {
+      rrLog(`💎 Novo em ${onde}: ${nome} (${preco}) · só aviso, não comprei`);
+      toast(`💎 Novo no catálogo: ${nome} (${preco})`, false, 6000);
+      gameNotice(`💎 Novo no catálogo (${onde}): ${nome}, ${preco}`);
+      return;
+    }
+    const it = { pageId, offerId: o.offerId, nome, credits: o.credits || 0, points: o.points || 0, pointsType: o.pointsType,
+      bundle: !!o.bundle && !ltd, por, ltd, falta: Math.ceil(RR.qtd / por), veio: 0, tentou: 0, fim: '', quando: Date.now() };
+    rrLog(`💎 Novo em ${onde}: ${nome} (${preco}) → comprando ${RR.qtd}`);
+    toast(`💎 Novo: ${nome}! Comprando ${RR.qtd}…`, false, 5000);
+    RR.compras.unshift(it);
+    if (RR.compras.length > 30) RR.compras.pop();
+    RR.fila.push(it);
+    rrCompra();
+  }
+  // Compra a fila: 1 de cada item novo primeiro (se for pouco estoque, você garante todos), depois o resto.
+  async function rrCompra() {
+    if (RR.comprando) return;
+    RR.comprando = true;
+    try {
+      while (RR.fila.length && connected()) {
+        const it = RR.fila.shift();
+        let qtd = it.bundle ? Math.min(it.falta, 99) : 1;
+        if (RR.limite > 0 && it.credits > 0) {
+          const cabe = Math.floor((RR.limite - RR.gasto) / it.credits);
+          if (cabe < 1) { it.fim = 'limite'; rrLog(`– ${it.nome}: parei no limite de ${RR.limite} moedas (comprei ${it.veio * it.por})`); continue; }
+          qtd = Math.min(qtd, cabe);
+        }
+        const espera = RR.proxCompra - Date.now();
+        if (espera > 0) await sleep(espera);
+        if (!connected()) { RR.fila.unshift(it); break; }
+        const p = waitFor(PURCHASE_KINDS, null, 4000);
+        send(OUT.PURCHASE, (w) => w.int(it.pageId).int(it.offerId).str('').int(qtd));
+        RR.proxCompra = Date.now() + RR_PAUSA_COMPRA;
+        const r = await p;
+        if (r && r.kind === 'purchaseOk') {
+          it.falta -= qtd;
+          it.veio += qtd;
+          it.tentou = 0;
+          RR.gasto += qtd * it.credits;
+          rrSalva();
+          if (it.falta > 0) RR.fila.push(it);
+          else {
+            it.fim = 'ok';
+            rrLog(`✓ Comprei ${it.veio * it.por}x ${it.nome}`);
+            toast(`💎 Comprei ${it.veio * it.por}x ${it.nome}`, false, 4000);
+          }
+        } else if (!r) { // sem resposta (lag ou compra rápida demais): tenta de novo
+          if (++it.tentou < 4) RR.fila.unshift(it);
+          else { it.fim = 'semResposta'; rrLog(`✗ ${it.nome}: o hotel não respondeu à compra (comprei ${it.veio * it.por})`); }
+        } else if (r.kind === 'notEnoughBalance') {
+          it.fim = 'saldo';
+          rrLog(`✗ Acabaram as moedas: ${it.nome} parou em ${it.veio * it.por}` + (RR.fila.length ? `; cancelei ${RR.fila.length} item(ns) da fila` : ''));
+          for (const x of RR.fila) x.fim = 'saldo';
+          RR.fila.length = 0;
+          toast('💎 Sem moedas para comprar mais', true, 5000);
+        } else {
+          it.fim = r.kind;
+          rrLog(`✗ ${it.nome}: ${PURCHASE_ERRORS[r.kind] || r.kind}` + (it.veio ? ` (comprei ${it.veio * it.por})` : ''));
+        }
+        rrRender();
+      }
+    } catch (e) { rrLog('Erro na compra: ' + e.message); } finally { RR.comprando = false; rrRender(); }
+  }
+  function rrDorme(ms) {
+    return new Promise((resolve) => {
+      const fim = () => { clearTimeout(t); if (RR.acorda === fim) RR.acorda = null; resolve(); };
+      const t = setTimeout(fim, ms);
+      RR.acorda = fim;
+    });
+  }
+  function rrAcorda() { if (RR.acorda) RR.acorda(); }
+  async function rrLoop() {
+    if (RR.rodando || !RR.on) return;
+    RR.rodando = true;
+    rrRender();
+    try {
+      while (RR.on && connected()) {
+        if (S.nivel !== 'total') { rrLog(`Sua conta não tem a compra rápida. ${CONTATO}`); break; }
+        // a lista de abas: de novo quando o hotel atualiza o catálogo, a cada 5 s enquanto a aba não existe e a cada 20 s
+        if (RR.republicou || Date.now() - RR.indiceEm > (RR.paginas.length ? 20000 : 5000)) {
+          RR.republicou = false;
+          try { await rrIndice(); RR.erro = ''; } catch (e) { RR.erro = e.message; }
+        }
+        // todas as abas vigiadas de uma vez: o item novo aparece numa volta só, esteja na aba que estiver
+        const falhas = await Promise.all(RR.paginas.map((pg) => rrOlha(pg.id).then((ok) => (ok ? '' : pg.nome))));
+        RR.falhou = falhas.find(Boolean) || '';
+        RR.olhadas++;
+        RR.ultima = Date.now();
+        rrRender();
+        if (RR.on) await rrDorme(RR.intervalo);
+      }
+    } catch (e) { RR.erro = e.message; } finally { RR.rodando = false; rrRender(); }
+  }
+  async function rrLigar(confirmar = (m) => W.confirm(m)) {
+    if (S.nivel !== 'total') throw new Error(`sua conta não tem a compra rápida. ${CONTATO}`);
+    if (!connected()) throw new Error('abra o hotel primeiro (eu olho o catálogo pela conexão do jogo)');
+    if (RR.on) return true;
+    if (RR.alvo.tipo === 'nome' && !rrNomes(RR.alvo.texto).length) throw new Error('escreva o nome das abas (ex.: raros, edição limitada)');
+    if (!(RR.qtd > 0) && !RR.soAvisar) throw new Error('escolha quantos comprar de cada item');
+    const pags = await rrIndice();
+    if (RR.alvo.tipo === 'id' && !pags.length) throw new Error('essa aba não está mais no catálogo: escolha de novo');
+    await Promise.all(pags.map((p) => rrOlha(p.id)));
+    const onde = pags.length ? pags.map((p) => `“${p.nome}”`).join(', ') : `${rrAlvoTxt()} (ainda não existem: espero elas aparecerem)`;
+    let msg = `Vigiar ${onde} a cada ${String(RR.intervalo / 1000).replace('.', ',')} s e ` +
+      (RR.soAvisar ? 'só avisar quando aparecer item novo' : `comprar ${RR.qtd} de cada item novo, sem perguntar de novo`) +
+      (RR.limite > 0 && !RR.soAvisar ? ` (gasto máximo: ${RR.limite} moedas)` : '') + '.';
+    let gastaAgora = false;
+    if (RR.jaTem && !RR.soAvisar) {
+      const vistos = new Set();
+      let n = 0, moedas = 0, pontos = 0;
+      for (const p of pags) for (const o of RR.vistas[p.id] || []) {
+        const s = rrAss(o);
+        if (vistos.has(s)) continue;
+        vistos.add(s);
+        const por = Math.max(1, (o.products[0] && o.products[0].count) || 1);
+        const vezes = Math.ceil(RR.qtd / por);
+        n++; moedas += vezes * (o.credits || 0); pontos += vezes * (o.points || 0);
+      }
+      if (n) msg += `\n\nE já compro agora ${RR.qtd} de cada um dos ${n} itens que estão lá: cerca de ${moedas} moedas` +
+        (pontos ? ` + ${pontos} pontos` : '') + (RR.limite > 0 && moedas > RR.limite ? ` (paro em ${RR.limite})` : '') + '.';
+      gastaAgora = n > 0;
+    }
+    // ela pediu sem perguntar: o botão já é a ordem. Só confirmo quando vou gastar na hora com o que já está na aba.
+    if (gastaAgora && !confirmar(msg + '\n\nLigar?')) return false;
+    rrLog(msg.split('\n')[0]);
+    RR.base = {};
+    if (!RR.jaTem) for (const p of pags) RR.base[p.id] = RR.vistas[p.id] ? [...new Set(RR.vistas[p.id].map(rrAss))] : null;
+    RR.gasto = 0;
+    RR.fila = [];
+    RR.compras = [];
+    RR.on = true;
+    RR.ligouEm = Date.now();
+    rrSalva();
+    rrLog(`▶ Ligada: ${rrAlvoTxt()}${RR.soAvisar ? ', só aviso' : `, ${RR.qtd} de cada item novo`}`);
+    if (RR.jaTem) for (const p of pags) if (RR.vistas[p.id]) rrPagina({ pageId: p.id, offers: RR.vistas[p.id] }); // compra já o que está lá
+    rrVigiaAnuncios();
+    rrLoop();
+    return true;
+  }
+  function rrDesligar(porque) {
+    if (!RR.on) return;
+    RR.on = false;
+    RR.fila = [];
+    rrSalva();
+    rrAcorda();
+    rrVigiaAnuncios();
+    rrLog(`■ Desligada${porque ? ' (' + porque + ')' : ''}`);
+  }
+  // O anúncio do hotel (a janela de alerta do jogo: "catálogo atualizado", mensagem do hotel…) que sai antes do raro.
+  // Com a vigia ligada eu fecho na hora: clico em Ok/Aceitar/Fechar, ou no X da janela. Só janelas de alerta
+  // (.nitro-alert): troca, pedido de amizade e confirmação de compra nunca são tocados.
+  const RR_BOTAO_FECHA = /^(ok|okay|aceitar|aceito|fechar|entendi|entendido|confirmar|continuar|certo|close|accept)$/i;
+  let rrObs = null;
+  function rrFechaAnuncio(el) {
+    if (el.__rrFechado || !el.isConnected) return false;
+    const card = el.closest('.nitro-card') || el;
+    const botoes = [...card.querySelectorAll('button, .btn, [role="button"]')];
+    const alvo = botoes.find((b) => RR_BOTAO_FECHA.test((b.textContent || '').trim())) || card.querySelector('.nitro-card-header-close');
+    if (!alvo) return false;
+    el.__rrFechado = true;
+    const titulo = ((card.querySelector('.nitro-card-header-text') || {}).textContent || '').trim();
+    alvo.click();
+    RR.fechados++;
+    rrLog(`Fechei o anúncio do hotel${titulo ? ` “${titulo.slice(0, 60)}”` : ''}`);
+    return true;
+  }
+  function rrVarreAnuncios() {
+    if (!RR.on || !RR.fechaAnuncio) return;
+    for (const el of W.document.querySelectorAll('.nitro-alert')) rrFechaAnuncio(el);
+  }
+  function rrVigiaAnuncios() {
+    const quer = RR.on && RR.fechaAnuncio && W.document && typeof W.MutationObserver === 'function';
+    if (!quer) { if (rrObs) { rrObs.disconnect(); rrObs = null; } return; }
+    if (rrObs) return;
+    rrObs = new W.MutationObserver(rrVarreAnuncios);
+    rrObs.observe(W.document.body || W.document.documentElement, { childList: true, subtree: true });
+    rrVarreAnuncios();
+  }
+  // Teste: finge que o item mais barato da aba é novo (e compra a quantidade escolhida dele).
+  function rrTestar(confirmar = (m) => W.confirm(m)) {
+    if (!RR.on) throw new Error('ligue a vigia primeiro');
+    const pg = RR.paginas.find((p) => (RR.vistas[p.id] || []).length);
+    if (!pg) throw new Error('nenhuma aba vigiada tem item para testar');
+    const ofs = RR.vistas[pg.id].filter((o) => !o.points && o.credits > 0 && !o.products.some((p) => p.limited));
+    const o = (ofs.length ? ofs : RR.vistas[pg.id]).slice().sort((a, b) => (a.credits + a.points) - (b.credits + b.points))[0];
+    const por = Math.max(1, (o.products[0] && o.products[0].count) || 1);
+    const custo = rrPreco(Math.ceil(RR.qtd / por) * o.credits, Math.ceil(RR.qtd / por) * o.points, o.pointsType);
+    if (!confirmar(`Teste: finjo que “${rrNome(o)}” (${rrPreco(o.credits, o.points, o.pointsType)}) acabou de aparecer em “${pg.nome}”` +
+      (RR.soAvisar ? ' e só aviso (não compro).' : ` e compro ${RR.qtd} (${custo}).`) + '\n\nTestar?')) return false;
+    const s = rrAss(o);
+    for (const k of Object.keys(RR.base)) if (Array.isArray(RR.base[k])) RR.base[k] = RR.base[k].filter((x) => x !== s);
+    rrLog(`🧪 Teste: “${rrNome(o)}” vai contar como novo`);
+    rrAcorda();
+    return true;
+  }
+  function rrConfig(o = {}) {
+    if ('qtd' in o) RR.qtd = Math.max(0, Math.min(500, Math.round(Number(o.qtd) || 0)));
+    if ('intervalo' in o) RR.intervalo = Math.max(200, Math.min(60000, Number(o.intervalo) || 1000));
+    if ('limite' in o) RR.limite = Math.max(0, Math.round(Number(o.limite) || 0));
+    if ('soAvisar' in o) RR.soAvisar = !!o.soAvisar;
+    if ('jaTem' in o) RR.jaTem = !!o.jaTem;
+    if ('fechaAnuncio' in o) { RR.fechaAnuncio = !!o.fechaAnuncio; rrVigiaAnuncios(); }
+    if ('alvo' in o && o.alvo) {
+      const novo = o.alvo.tipo === 'id' ? { tipo: 'id', id: Number(o.alvo.id), nome: o.alvo.nome || '' } : { tipo: 'nome', texto: String(o.alvo.texto || '') };
+      // ligada e mudou a aba: desligo (ligar de novo confirma o que vou comprar na aba nova)
+      if (RR.on && JSON.stringify(novo) !== JSON.stringify(RR.alvo)) rrDesligar('você mudou a aba: ligue de novo');
+      RR.alvo = novo;
+    }
+    rrSalva();
+    rrRender();
+    return RR;
   }
 
   // ---------------------------------------------------------------- colar: colocar no quarto
@@ -5651,6 +6010,7 @@
         obras: { register: registerObra, check: checkCopies, isProtected: roomProtected },
         lajotas: { layout: lajotasLayout, put: lajotasPut, height: lajotasHeight, within: lajotasIn, tile: lajTile, setMode: (on) => { S.lajMode = !!on; },
           get previews() { return S.lajPrev; } },
+        raros: { ligar: (conf) => rrLigar(conf), desligar: rrDesligar, testar: (conf) => rrTestar(conf), config: rrConfig, abas: rrIndice, fechaAnuncio: rrFechaAnuncio, get state() { return RR; } },
         construtor: { muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
         aprender: { toggle: () => aprToggle(), get state() { return APR; }, texto: () => aprTexto(), pilhas: () => aprPilhas() },
         ia: { le: iaLe, executa: (acoes) => { const m = iaMsg('ia', 'teste'); iaExecuta(acoes, m); return m; }, botao: iaBotao, texto: iaTexto, parar: () => acPara('teste'),
@@ -6060,6 +6420,12 @@
       0%, 100% { text-shadow: 0 0 3px rgba(75, 224, 143, .35); box-shadow: 0 0 8px rgba(75, 224, 143, .10); }
       50% { text-shadow: 0 0 7px rgba(75, 224, 143, .6); box-shadow: 0 0 14px rgba(75, 224, 143, .22); }
     }
+    /* 💎 compra rápida no catálogo */
+    .rrview select[data-o="rrAba"] { width: 100%; max-width: none; }
+    .rrview .rrst, .rrview .rrcomp { line-height: 1.6; }
+    .rrview button.rrbig { font-size: 15px; padding: 9px 22px; }
+    .rrlog { margin: 4px 10px 10px; max-height: 160px; overflow: auto; white-space: pre-wrap; font: 11px/1.45 ui-monospace, Menlo, monospace;
+      background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   `;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6130,6 +6496,7 @@
           <div class="tabs">
             <button data-t="paste" class="tab-paste" title="Colar no meu quarto" aria-selected="true">🏠 Colar</button>
             <button data-t="build">🧱 Construções</button>
+            <button data-t="raros" title="Comprar raros: vigia as abas Raros e Edição Limitada e compra o que sair de novo">💎 Comprar Raros</button>
             <button class="more" type="button">mais ▸</button>
             <button data-t="floor" class="t2" title="Lista dos mobis do quarto">📦 Mobis</button>
             <button data-t="level" class="t2">🟫 Piso</button>
@@ -6175,6 +6542,37 @@
           <div class="actions"><button class="primary" data-a="bRec">● Iniciar</button><span class="brec"></span></div>
           <div class="blist lvpad"></div>
           <div class="bsel lvbox"></div>
+        </div>
+        <div class="rrview" hidden>
+          <div class="lvpad"><b>💎 Comprar Raros</b> <span class="dim">Clique no botão e pode deixar: eu fico lendo o catálogo nas abas
+            <b>Raros</b> e <b>Edição Limitada</b> e, quando surgir algo novo, compro na hora, sem perguntar. O anúncio que o hotel mostra
+            antes do raro eu fecho sozinho. Não precisa abrir o catálogo (com a vigia ligada, o catálogo do jogo fica pulando para essas abas).</span></div>
+          <div class="actions"><button class="primary rrbig" data-a="rrLiga">▶ Comprar raros</button></div>
+          <div class="lvpad rrst"></div>
+          <details class="exp rrcfg"><summary>⚙ ajustes</summary>
+          <div class="opts rraba">
+            <label>abas <input data-o="rrTexto" placeholder="nomes das abas, separados por vírgula" spellcheck="false" style="width:220px"></label>
+            <button data-a="rrAbas" title="ler de novo a lista de abas do catálogo">↻ ler as abas</button>
+          </div>
+          <div class="opts"><select data-o="rrAba" class="wide" size="6"></select></div>
+          <div class="opts">
+            <label>comprar <input type="number" data-o="rrQtd" min="1" max="500" step="1" style="width:60px"> de cada item</label>
+            <label>olhar a cada <select data-o="rrIntervalo"><option value="500">0,5 s</option><option value="1000">1 s</option>
+              <option value="2000">2 s</option><option value="5000">5 s</option></select></label>
+          </div>
+          <div class="opts">
+            <label>gastar no máximo <input type="number" data-o="rrLimite" min="0" step="1" style="width:76px"> moedas <span class="dim">(0 = sem limite)</span></label>
+          </div>
+          <div class="opts">
+            <label><input type="checkbox" data-o="rrFecha"> fechar na hora o anúncio do hotel</label>
+            <label title="Ligou com a aba já cheia (a liquidação já abriu): compro também o que já está nela"><input type="checkbox" data-o="rrJaTem"> comprar também o que já está na aba</label>
+            <label><input type="checkbox" data-o="rrSoAvisar"> só avisar, não comprar</label>
+          </div>
+          <div class="actions"><button data-a="rrTeste" title="finjo que o item mais barato da aba acabou de aparecer (para ver funcionando)">🧪 testar</button></div>
+          </details>
+          <div class="lvpad rrcomp"></div>
+          <div class="lvpad"><b>registro</b></div>
+          <div class="rrlog"></div>
         </div>
         <div class="levelview" hidden>
           <div class="lvpad"><b>Observador de altura do piso</b> <span class="lvsrc dim"></span></div>
@@ -6693,6 +7091,20 @@
       AC.alvo = { x: e.clientX, y: e.clientY };
       acComeca();
     }, true);
+    // 💎 compra rápida no catálogo
+    $('[data-o="rrTexto"]').addEventListener('input', (e) => rrConfig({ alvo: { tipo: 'nome', texto: e.target.value } }));
+    $('[data-o="rrAba"]').addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v === 'nome') { rrConfig({ alvo: { tipo: 'nome', texto: $('[data-o="rrTexto"]').value } }); return; }
+      const p = RR.todas.find((x) => x.id === Number(v));
+      if (p) rrConfig({ alvo: { tipo: 'id', id: p.id, nome: p.curto } });
+    });
+    $('[data-o="rrQtd"]').addEventListener('change', (e) => { rrConfig({ qtd: e.target.value }); e.target.value = RR.qtd; });
+    $('[data-o="rrIntervalo"]').addEventListener('change', (e) => rrConfig({ intervalo: e.target.value }));
+    $('[data-o="rrLimite"]').addEventListener('change', (e) => { rrConfig({ limite: e.target.value }); e.target.value = RR.limite; });
+    $('[data-o="rrJaTem"]').addEventListener('change', (e) => rrConfig({ jaTem: e.target.checked }));
+    $('[data-o="rrFecha"]').addEventListener('change', (e) => rrConfig({ fechaAnuncio: e.target.checked }));
+    $('[data-o="rrSoAvisar"]').addEventListener('change', (e) => rrConfig({ soAvisar: e.target.checked }));
     setTimeout(showWelcome, 0); // se o nick já chegou antes do painel
     vigiaAmigos();
     if (S.log.length) root.querySelectorAll('.log').forEach((pre) => { pre.textContent = S.log.join('\n'); });
@@ -6922,6 +7334,19 @@
       const url = prompt('URL do FurnitureData.json do hotel (fica no renderer-config.json, campo "furnidata.url"):');
       if (!url) return;
       try { toast(`Furnidata carregada: ${await loadFurnidataFromUrl(url.trim())} tipos`); } catch (e) { toast('Erro: ' + e.message, true); }
+      return;
+    }
+    if (a === 'rrLiga') {
+      if (RR.on) { rrDesligar(); return; }
+      try { if (await rrLigar()) toast(`💎 Comprando raros: de olho n${rrAlvoTxt()}`); } catch (e) { toast(e.message, true, 5000); rrLog('✗ ' + e.message); }
+      return;
+    }
+    if (a === 'rrAbas') {
+      try { await rrIndice(); toast(`${RR.todas.length} abas no catálogo`); } catch (e) { toast(e.message, true); }
+      return;
+    }
+    if (a === 'rrTeste') {
+      try { rrTestar(); } catch (e) { toast(e.message, true); }
       return;
     }
     if (a === 'catScan') {
@@ -7484,6 +7909,61 @@
   }
 
   // Aba "Construções": gravação, lista e a construção escolhida.
+  // A aba 💎 Raros (a compra rápida no catálogo).
+  let rrPediuAbas = false;
+  function rrRender() {
+    if (!ui || ui.tab !== 'raros') return;
+    const $ = (sel) => ui.root.querySelector(sel);
+    const act = ui.root.activeElement;
+    const set = (sel, v) => { const el = $(sel); if (!el || act === el) return; if (el.type === 'checkbox') el.checked = !!v; else if (String(el.value) !== String(v)) el.value = v; };
+    if (!RR.todas.length && !rrPediuAbas && connected()) { rrPediuAbas = true; rrIndice().catch(() => { rrPediuAbas = false; }); }
+    set('[data-o="rrTexto"]', RR.alvo.tipo === 'nome' ? RR.alvo.texto : (RR.alvo.nome || ''));
+    set('[data-o="rrQtd"]', RR.qtd);
+    set('[data-o="rrIntervalo"]', RR.intervalo);
+    set('[data-o="rrLimite"]', RR.limite);
+    set('[data-o="rrJaTem"]', RR.jaTem);
+    set('[data-o="rrSoAvisar"]', RR.soAvisar);
+    set('[data-o="rrFecha"]', RR.fechaAnuncio);
+    // a lista de abas: as do catálogo com algum dos nomes digitados
+    const sel = $('[data-o="rrAba"]');
+    const digitado = $('[data-o="rrTexto"]').value;
+    const nomes = rrNomes(digitado);
+    const chave = `${RR.todasVer}|${digitado}|${JSON.stringify(RR.alvo)}`;
+    if (sel.__k !== chave && act !== sel) {
+      sel.__k = chave;
+      const lista = RR.todas.filter((p) => !nomes.length || nomes.some((t) => semAcento(p.nome).includes(semAcento(t).trim()))).slice(0, 300);
+      const o = [`<option value="nome"${RR.alvo.tipo === 'nome' ? ' selected' : ''}>🔎 toda aba com ${esc(rrAspas(nomes) || '“…”')} no nome (também a que ainda vai aparecer)</option>`];
+      for (const p of lista) o.push(`<option value="${p.id}"${RR.alvo.tipo === 'id' && RR.alvo.id === p.id ? ' selected' : ''}>${esc(p.nome)}</option>`);
+      if (!RR.todas.length) o.push('<option disabled>clique em “↻ ler as abas” para ver as abas do catálogo</option>');
+      else if (!lista.length) o.push('<option disabled>nenhuma aba com esse nome agora</option>');
+      sel.innerHTML = o.join('');
+    }
+    const liga = $('[data-a="rrLiga"]');
+    liga.textContent = RR.on ? '■ parar de comprar raros' : '▶ Comprar raros';
+    liga.className = (RR.on ? 'danger' : 'primary') + ' rrbig';
+    $('[data-a="rrTeste"]').disabled = !RR.on;
+    const st = [];
+    if (RR.on) {
+      st.push(`<b class="ok">● ligada</b> · ` + (RR.paginas.length ? 'olhando ' + RR.paginas.map((p) => `“${esc(p.nome)}”`).join(', ')
+        : `esperando aparecer ${esc(rrAlvoTxt())}`));
+      st.push(`${RR.soAvisar ? 'só aviso' : `compro ${RR.qtd} de cada item novo`} · ${RR.olhadas} olhada(s)` +
+        (RR.ultima ? ` · a última há ${String(((Date.now() - RR.ultima) / 1000).toFixed(1)).replace('.', ',')} s` : ''));
+      if (RR.fechaAnuncio) st.push(`fecho o anúncio do hotel na hora${RR.fechados ? ` · ${RR.fechados} fechado(s)` : ''}`);
+      if (!RR.rodando) st.push(`<span class="bad">parada: o jogo desconectou. Volta sozinha quando você entrar no hotel de novo.</span>`);
+    } else st.push(`<span class="dim">desligada · vou vigiar ${esc(rrAlvoTxt())}</span>`);
+    if (RR.gasto) st.push(`gasto desde que liguei: ${RR.gasto} moeda${RR.gasto === 1 ? '' : 's'}${RR.limite ? ` de ${RR.limite}` : ''}`);
+    if (RR.erro) st.push(`<span class="bad">✗ ${esc(RR.erro)}</span>`);
+    if (RR.falhou) st.push(`<span class="bad">✗ a aba ${esc(RR.falhou)} não respondeu</span>`);
+    if (RR.aviso) st.push(`<span class="bad">${esc(RR.aviso)}</span>`);
+    $('.rrst').innerHTML = st.join('<br>');
+    const fim = { ok: '✓', limite: '– limite', saldo: '✗ sem moedas', semResposta: '✗ sem resposta', limitedSoldOut: '✗ esgotou', purchaseError: '✗ erro', purchaseNotAllowed: '✗ não deixou' };
+    $('.rrcomp').innerHTML = RR.compras.length ? '<b>compras</b><br>' + RR.compras.slice(0, 12).map((c) =>
+      `${esc(c.nome)}: ${c.veio * c.por} de ${RR.qtd > 0 ? Math.max(c.veio * c.por, (c.veio + c.falta) * c.por) : 0} ${c.fim ? esc(fim[c.fim] || c.fim) : '<span class="dim">comprando…</span>'}`).join('<br>') : '';
+    const log = $('.rrlog');
+    const t = RR.log.slice(-80).join('\n') || 'nada ainda';
+    if (log.textContent !== t) { log.textContent = t; log.scrollTop = log.scrollHeight; }
+  }
+
   function renderBuild() {
     if (!ui || ui.tab !== 'build') return;
     const $ = (sel) => ui.root.querySelector(sel);
@@ -10552,7 +11032,7 @@
     for (const sel of ['.panel > .status', '.panel > .exp', '.panel > .row2']) ui.root.querySelector(sel).hidden = !logged;
     ui.root.querySelector('.login').hidden = logged;
     if (!logged) {
-      for (const sel of ['.body', '.paste', '.levelview', '.ceoview', '.cdview', '.buildview']) ui.root.querySelector(sel).hidden = true;
+      for (const sel of ['.body', '.paste', '.levelview', '.ceoview', '.cdview', '.buildview', '.rrview']) ui.root.querySelector(sel).hidden = true;
       renderLogin();
       return;
     }
@@ -10562,10 +11042,12 @@
     const isCeo = ui.tab === 'ceo';
     const isCd = ui.tab === 'claude';
     const isBuild = ui.tab === 'build';
+    const isRr = ui.tab === 'raros';
     // o Wired (guia, pedir e montar, ler e aprender) e o ajudante de construção têm a janela deles
-    ui.root.querySelector('.filter').hidden = isPaste || isLevel || isCeo || isCd || isBuild || ui.tab === 'map' || ui.tab === 'obras';
-    ui.root.querySelector('.body').hidden = isPaste || isLevel || isCeo || isCd || isBuild;
+    ui.root.querySelector('.filter').hidden = isPaste || isLevel || isCeo || isCd || isBuild || isRr || ui.tab === 'map' || ui.tab === 'obras';
+    ui.root.querySelector('.body').hidden = isPaste || isLevel || isCeo || isCd || isBuild || isRr;
     ui.root.querySelector('.buildview').hidden = !isBuild;
+    ui.root.querySelector('.rrview').hidden = !isRr;
     ui.root.querySelector('.cdview').hidden = !isCd;
     ui.root.querySelector('.paste').hidden = !isPaste;
     ui.root.querySelector('.levelview').hidden = !isLevel;
@@ -10574,6 +11056,8 @@
     renderPrompt();
     if (isCeo) {
       renderCeo();
+    } else if (isRr) {
+      rrRender();
     } else if (isBuild) {
       renderBuild();
     } else if (isCd) {
