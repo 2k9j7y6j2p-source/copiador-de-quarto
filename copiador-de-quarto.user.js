@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.47
+// @version      3.0.48
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Copiador de Quarto]';
-  const VERSION = '3.0.47';
+  const VERSION = '3.0.48';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -2438,6 +2438,13 @@
   //   · Qualquer aba nova que surgir no catálogo depois de ligar (com qualquer nome) também é vigiada; nela eu compro só
   //     mobi inédito (que nunca esteve à venda no catálogo guardado), para uma aba comum nova não gastar suas moedas.
   //   · A lista de abas é relida a cada 10 s (e na hora em que o hotel avisa que atualizou o catálogo).
+  // 3.0.48 (2026-12-05): "coloque ele como um botão à parte, preciso saber quanto tempo levaria para fazer a leitura das abas".
+  //   · Saiu do painel do copiador: botão 💎 próprio, com janela própria (o botão mostra se está ligado e o tempo da leitura).
+  //   · ⏱ tempo de cada leitura das abas (a última, a média e a pior), o da lista de abas e o de cada aba; "⏱ medir a leitura"
+  //     lê uma vez sem ligar nada e mostra em quanto tempo um item novo seria visto; e o tempo até a 1ª compra de cada item.
+  //   · "Quando aparecer os mobis novos, diga o preço; deixe a opção comprar todos automático, e a de comprar separados só
+  //     clicando no botão do raro novo que apareceu": o item novo aparece na janela com o preço (e quantos restam, se for LTD);
+  //     🤖 automático compra todos sozinho; 👆 manual (o antigo "só avisar") abre a janela e cada item tem o botão comprar.
   const RAROS_KEY = 'copiadorDeQuarto.raros.v1';
   const RR_MAX_PAGINAS = 12;            // mais que isso: olho só as primeiras e peço para escolher a aba
   const RR_PAUSA_COMPRA = 1100;         // o hotel ignora compras com menos de 1 s entre elas
@@ -2449,7 +2456,7 @@
     store.get(RAROS_KEY) || {},
     { rodando: false, paginas: [], todas: [], indiceEm: 0, republicou: false, olhadas: 0, ultima: 0, fila: [], comprando: false,
       proxCompra: 0, log: [], erro: '', falhou: '', aviso: '', vistas: {}, compras: [], acorda: null, todasVer: 0, pubEm: 0, fechados: 0,
-      novas: {}, velhos: null });
+      novas: {}, velhos: null, tempo: 0, tempos: [], tempoIdx: 0, tempoPg: {}, medida: null, medindo: false });
   // quem guardou a aba padrão antiga ("raro", "raros, edição limitada") passa para a nova (com as abas "black")
   if (RR.alvo && RR.alvo.tipo === 'nome' && RR_ABAS_ANTIGAS.includes(RR.alvo.texto)) RR.alvo = { tipo: 'nome', texto: RR_ABAS_PADRAO };
   const RR_PONTOS = { 0: 'duckets', 5: 'diamantes' };
@@ -2471,6 +2478,7 @@
     }
     return o.name || `oferta ${o.offerId}`;
   }
+  const rrSeg = (ms) => `${(Math.max(0, ms || 0) / 1000).toFixed(2).replace('.', ',')} s`;
   function rrPreco(c, p, t) {
     const a = [];
     if (c) a.push(`${c} moeda${c === 1 ? '' : 's'}`);
@@ -2492,10 +2500,12 @@
 
   // Lê a lista de abas do catálogo e acha as vigiadas.
   async function rrIndice() {
+    const t0 = Date.now();
     const idx = waitFor(['catalogIndex'], null, 10000);
     send(OUT.CATALOG_INDEX, (w) => w.str('NORMAL'));
     const res = await idx;
     if (!res) throw new Error('o catálogo não respondeu');
+    RR.tempoIdx = Date.now() - t0;
     const todas = [];
     const walk = (n, path, dentro, porId) => {
       const nome = n.caption || n.name || String(n.pageId);
@@ -2550,9 +2560,39 @@
   }
   // Pede uma aba ao hotel (o que vem é lido no listen() abaixo).
   async function rrOlha(pageId) {
+    const t0 = Date.now();
     const p = waitFor(['catalogPage'], (k, d) => d.pageId === pageId, 4000);
     send(OUT.CATALOG_PAGE, (w) => w.int(pageId).int(-1).str('NORMAL'));
-    return !!(await p);
+    const ok = !!(await p);
+    if (ok) RR.tempoPg[pageId] = Date.now() - t0;
+    return ok;
+  }
+  // ⏱ quanto tempo leva ler as abas vigiadas (todas juntas): a última, a média e a pior das últimas 30
+  function rrTempo(ms) {
+    RR.tempo = ms;
+    RR.tempos.push(ms);
+    if (RR.tempos.length > 30) RR.tempos.shift();
+  }
+  // ⏱ medir a leitura: leio a lista de abas e as abas vigiadas uma vez (não liga nada, não compra nada)
+  async function rrMedir() {
+    if (S.nivel !== 'total') throw new Error(`sua conta não tem a compra rápida. ${CONTATO}`);
+    if (!connected()) throw new Error('abra o hotel primeiro (eu olho o catálogo pela conexão do jogo)');
+    if (RR.medindo) return RR.medida;
+    RR.medindo = true;
+    rrRender();
+    try {
+      const pags = await rrIndice();
+      const t1 = Date.now();
+      const cada = await Promise.all(pags.map((pg) => rrOlha(pg.id).then((ok) => ({ id: pg.id, nome: pg.nome, ok, ms: ok ? RR.tempoPg[pg.id] : null }))));
+      const abas = Date.now() - t1;
+      RR.medida = { idx: RR.tempoIdx, abas, n: pags.length, cada, quando: Date.now() };
+      const falhou = cada.filter((c) => !c.ok).map((c) => c.nome);
+      rrLog(pags.length
+        ? `⏱ Leitura: lista de abas em ${rrSeg(RR.tempoIdx)} · ${pags.length} aba(s) lidas juntas em ${rrSeg(abas)}` +
+          ` → ligada, vejo um item novo em até ~${rrSeg(RR.intervalo + abas)}` + (falhou.length ? ` · não responderam: ${falhou.join(', ')}` : '')
+        : `⏱ Lista de abas em ${rrSeg(RR.tempoIdx)} · nenhuma aba vigiada existe agora (${rrAlvoTxt()})`);
+      return RR.medida;
+    } finally { RR.medindo = false; rrRender(); }
   }
   listen((kind, d) => {
     if (kind === 'catalogPublished') {
@@ -2608,20 +2648,46 @@
     const preco = rrPreco(o.credits, o.points, o.pointsType);
     const onde = CATNAMES.get(pageId) || `aba ${pageId}`;
     if (ltd && o.products.every((p) => !p.limited || p.limitedLeft === 0)) { rrLog(`💎 Novo em ${onde}: ${nome} (${preco}), mas já esgotou`); return; }
-    if (RR.soAvisar || !(RR.qtd > 0)) {
-      rrLog(`💎 Novo em ${onde}: ${nome} (${preco}) · só aviso, não comprei`);
-      toast(`💎 Novo no catálogo: ${nome} (${preco})`, false, 6000);
-      gameNotice(`💎 Novo no catálogo (${onde}): ${nome}, ${preco}`);
-      return;
-    }
-    const it = { pageId, offerId: o.offerId, nome, credits: o.credits || 0, points: o.points || 0, pointsType: o.pointsType,
-      bundle: !!o.bundle && !ltd, por, ltd, falta: Math.ceil(RR.qtd / por), veio: 0, tentou: 0, fim: '', quando: Date.now() };
-    rrLog(`💎 Novo em ${onde}: ${nome} (${preco}) → comprando ${RR.qtd}`);
-    toast(`💎 Novo: ${nome}! Comprando ${RR.qtd}…`, false, 5000);
+    const pl = o.products.find((p) => p.limited);
+    const resta = pl && pl.limitedLeft != null ? pl.limitedLeft : null;
+    const ltdTxt = ltd ? ` · LTD${resta != null ? `, restam ${resta}` : ''}` : '';
+    const manual = RR.soAvisar || !(RR.qtd > 0);
+    const it = { id: ++rrSeq, pageId, offerId: o.offerId, nome, onde, preco, credits: o.credits || 0, points: o.points || 0, pointsType: o.pointsType,
+      bundle: !!o.bundle && !ltd, por, ltd, resta, falta: manual ? 0 : Math.ceil(RR.qtd / por), veio: 0, tentou: 0, fim: manual ? 'espera' : '',
+      quando: Date.now(), ms: 0, manual: false };
     RR.compras.unshift(it);
     if (RR.compras.length > 30) RR.compras.pop();
+    if (manual) { // 👆 só mostro: você compra clicando no botão do item
+      rrLog(`💎 Novo em ${onde}: ${nome} (${preco}${ltdTxt}) · esperando você clicar em comprar`);
+      toast(`💎 Novo: ${nome} (${preco}${ltdTxt}) · clique em comprar na janela 💎`, false, 8000);
+      gameNotice(`💎 Novo no catálogo (${onde}): ${nome}, ${preco}`);
+      rrAbreJanela();
+      rrRender();
+      return;
+    }
+    rrLog(`💎 Novo em ${onde}: ${nome} (${preco}${ltdTxt}) → comprando ${RR.qtd}`);
+    toast(`💎 Novo: ${nome} (${preco})! Comprando ${RR.qtd}…`, false, 5000);
     RR.fila.push(it);
     rrCompra();
+  }
+  let rrSeq = 0;
+  function rrAbreJanela() {
+    if (!ui || !ui.rrpanel || !ui.rrpanel.hidden || !ui.fabrr || ui.fabrr.hidden) return;
+    ui.rrpanel.hidden = false;
+    ui.root.appendChild(ui.rrpanel);
+  }
+  // 👆 o botão "comprar" de um item novo da lista (também serve para comprar mais de um que já veio)
+  function rrCompraUm(id) {
+    const it = RR.compras.find((c) => c.id === Number(id));
+    if (!it) throw new Error('esse item não está mais na lista');
+    if (RR.fila.includes(it)) return false;
+    if (!(RR.qtd > 0)) throw new Error('escolha quantos comprar de cada item (em ⚙ ajustes)');
+    Object.assign(it, { falta: Math.ceil(RR.qtd / it.por), fim: '', tentou: 0, quando: Date.now(), ms: 0, manual: true });
+    rrLog(`🛒 Comprando ${RR.qtd}x ${it.nome} (${it.preco} cada)`);
+    RR.fila.push(it);
+    rrCompra();
+    rrRender();
+    return true;
   }
   // Compra a fila: 1 de cada item novo primeiro (se for pouco estoque, você garante todos), depois o resto.
   async function rrCompra() {
@@ -2644,6 +2710,7 @@
         RR.proxCompra = Date.now() + RR_PAUSA_COMPRA;
         const r = await p;
         if (r && r.kind === 'purchaseOk') {
+          if (!it.ms) it.ms = Date.now() - it.quando;
           it.falta -= qtd;
           it.veio += qtd;
           it.tentou = 0;
@@ -2652,7 +2719,7 @@
           if (it.falta > 0) RR.fila.push(it);
           else {
             it.fim = 'ok';
-            rrLog(`✓ Comprei ${it.veio * it.por}x ${it.nome}`);
+            rrLog(`✓ Comprei ${it.veio * it.por}x ${it.nome} (a 1ª compra saiu ${rrSeg(it.ms)} depois de ${it.manual ? 'você clicar' : 'eu ver o item'})`);
             toast(`💎 Comprei ${it.veio * it.por}x ${it.nome}`, false, 4000);
           }
         } else if (!r) { // sem resposta (lag ou compra rápida demais): tenta de novo
@@ -2694,7 +2761,9 @@
           try { await rrIndice(); RR.erro = ''; } catch (e) { RR.erro = e.message; }
         }
         // todas as abas vigiadas de uma vez: o item novo aparece numa volta só, esteja na aba que estiver
+        const t0 = Date.now();
         const falhas = await Promise.all(RR.paginas.map((pg) => rrOlha(pg.id).then((ok) => (ok ? '' : pg.nome))));
+        if (RR.paginas.length) rrTempo(Date.now() - t0);
         RR.falhou = falhas.find(Boolean) || '';
         RR.olhadas++;
         RR.ultima = Date.now();
@@ -2714,7 +2783,7 @@
     await Promise.all(pags.map((p) => rrOlha(p.id)));
     const onde = pags.length ? pags.map((p) => `“${p.nome}”`).join(', ') : `${rrAlvoTxt()} (ainda não existem: espero elas aparecerem)`;
     let msg = `Vigiar ${onde} a cada ${String(RR.intervalo / 1000).replace('.', ',')} s e ` +
-      (RR.soAvisar ? 'só avisar quando aparecer item novo' : `comprar ${RR.qtd} de cada item novo, sem perguntar de novo`) +
+      (RR.soAvisar ? 'mostrar o item novo com o preço e esperar você clicar em comprar' : `comprar ${RR.qtd} de cada item novo, sem perguntar de novo`) +
       (RR.limite > 0 && !RR.soAvisar ? ` (gasto máximo: ${RR.limite} moedas)` : '') + '.';
     let gastaAgora = false;
     if (RR.jaTem && !RR.soAvisar) {
@@ -2746,7 +2815,7 @@
     RR.on = true;
     RR.ligouEm = Date.now();
     rrSalva();
-    rrLog(`▶ Ligada: ${rrAlvoTxt()}${RR.abasNovas ? ' e toda aba nova que surgir' : ''}${RR.soAvisar ? ', só aviso' : `, ${RR.qtd} de cada item novo`}`);
+    rrLog(`▶ Ligada: ${rrAlvoTxt()}${RR.abasNovas ? ' e toda aba nova que surgir' : ''}${RR.soAvisar ? ', você clica em comprar em cada item' : `, ${RR.qtd} de cada item novo`}`);
     if (RR.jaTem) for (const p of pags) if (RR.vistas[p.id]) rrPagina({ pageId: p.id, offers: RR.vistas[p.id] }); // compra já o que está lá
     rrVigiaAnuncios();
     rrLoop();
@@ -2801,7 +2870,7 @@
     const por = Math.max(1, (o.products[0] && o.products[0].count) || 1);
     const custo = rrPreco(Math.ceil(RR.qtd / por) * o.credits, Math.ceil(RR.qtd / por) * o.points, o.pointsType);
     if (!confirmar(`Teste: finjo que “${rrNome(o)}” (${rrPreco(o.credits, o.points, o.pointsType)}) acabou de aparecer em “${pg.nome}”` +
-      (RR.soAvisar ? ' e só aviso (não compro).' : ` e compro ${RR.qtd} (${custo}).`) + '\n\nTestar?')) return false;
+      (RR.soAvisar ? ' e só mostro (você clica em comprar).' : ` e compro ${RR.qtd} (${custo}).`) + '\n\nTestar?')) return false;
     const s = rrAss(o);
     for (const k of Object.keys(RR.base)) if (Array.isArray(RR.base[k])) RR.base[k] = RR.base[k].filter((x) => x !== s);
     rrLog(`🧪 Teste: “${rrNome(o)}” vai contar como novo`);
@@ -6068,7 +6137,7 @@
         obras: { register: registerObra, check: checkCopies, isProtected: roomProtected },
         lajotas: { layout: lajotasLayout, put: lajotasPut, height: lajotasHeight, within: lajotasIn, tile: lajTile, setMode: (on) => { S.lajMode = !!on; },
           get previews() { return S.lajPrev; } },
-        raros: { ligar: (conf) => rrLigar(conf), desligar: rrDesligar, testar: (conf) => rrTestar(conf), config: rrConfig, abas: rrIndice, fechaAnuncio: rrFechaAnuncio, get state() { return RR; } },
+        raros: { ligar: (conf) => rrLigar(conf), desligar: rrDesligar, medir: () => rrMedir(), comprar: (id) => rrCompraUm(id), testar: (conf) => rrTestar(conf), config: rrConfig, abas: rrIndice, fechaAnuncio: rrFechaAnuncio, get state() { return RR; } },
         construtor: { muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
         aprender: { toggle: () => aprToggle(), get state() { return APR; }, texto: () => aprTexto(), pilhas: () => aprPilhas() },
         ia: { le: iaLe, executa: (acoes) => { const m = iaMsg('ia', 'teste'); iaExecuta(acoes, m); return m; }, botao: iaBotao, texto: iaTexto, parar: () => acPara('teste'),
@@ -6482,6 +6551,18 @@
     .rrview select[data-o="rrAba"] { width: 100%; max-width: none; }
     .rrview .rrst, .rrview .rrcomp { line-height: 1.6; }
     .rrview button.rrbig { font-size: 15px; padding: 9px 22px; }
+    .rrview .rrtempo { line-height: 1.6; }
+    .rrview .rrit { padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.6; }
+    .rrview .rrit button { margin-left: 6px; padding: 2px 10px; }
+    .rrview .rrmodo { flex-wrap: wrap; gap: 4px 14px; }
+    .rrview .rrmodo label { display: inline-flex; align-items: center; gap: 5px; }
+    .rrview .rrmodo input[type=radio] { width: auto; margin: 0; }
+    /* 💎 Comprar Raros: botão e janela próprios, acima dos outros botões */
+    .fab.fabrr { bottom: 210px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .fab.fabrr.on { box-shadow: 0 0 0 2px #4be08f, 0 0 14px rgba(75, 224, 143, .45); }
+    .panel.rrpanel { top: 60px; width: min(500px, calc(100vw - 24px)); max-height: calc(100vh - 80px); }
+    .rrpanel .rrview { display: flex; flex-direction: column; overflow: auto; flex: 1; }
+    .rrpanel .rrview > * { flex-shrink: 0; }
     .rrlog { margin: 4px 10px 10px; max-height: 160px; overflow: auto; white-space: pre-wrap; font: 11px/1.45 ui-monospace, Menlo, monospace;
       background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   `;
@@ -6510,6 +6591,7 @@
       <style>${CSS}</style>
       <button class="fab" title="Copiador de Quarto (arraste para mudar de lugar)"><span class="mkon" hidden>📍 marcando · </span>&gt;_ <span class="n">0</span></button>
       <button class="fab fabcn" title="Ajudante de construção (arraste para mudar de lugar)">🧰 Ajudante de construção</button>
+      <button class="fab fabrr" title="Comprar Raros: vigia o catálogo e compra o que lançar (arraste para mudar de lugar)">💎 Comprar Raros</button>
       <div class="panel" hidden>
         <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">&gt; copiador_de_quarto <span class="ver">v${VERSION}</span><span class="cur">▌</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>[sair]</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
         <div class="login" hidden>
@@ -6554,7 +6636,6 @@
           <div class="tabs">
             <button data-t="paste" class="tab-paste" title="Colar no meu quarto" aria-selected="true">🏠 Colar</button>
             <button data-t="build">🧱 Construções</button>
-            <button data-t="raros" title="Comprar raros: vigia as abas Raros, Edição Limitada, Black Friday e toda aba nova, e compra o que sair de novo">💎 Comprar Raros</button>
             <button class="more" type="button">mais ▸</button>
             <button data-t="floor" class="t2" title="Lista dos mobis do quarto">📦 Mobis</button>
             <button data-t="level" class="t2">🟫 Piso</button>
@@ -6600,39 +6681,6 @@
           <div class="actions"><button class="primary" data-a="bRec">● Iniciar</button><span class="brec"></span></div>
           <div class="blist lvpad"></div>
           <div class="bsel lvbox"></div>
-        </div>
-        <div class="rrview" hidden>
-          <div class="lvpad"><b>💎 Comprar Raros</b> <span class="dim">Clique no botão e pode deixar: eu fico lendo o catálogo nas abas
-            <b>Raros</b>, <b>Edição Limitada</b> e <b>Black Friday</b> e, quando surgir algo novo, compro na hora, sem perguntar.
-            Se surgir uma <b>aba nova</b> no catálogo (com qualquer nome), vigio ela também e compro o mobi que acabou de lançar.
-            O anúncio que o hotel mostra antes do raro eu fecho sozinho. Não precisa abrir o catálogo (com a vigia ligada, o catálogo do jogo fica pulando para essas abas).</span></div>
-          <div class="actions"><button class="primary rrbig" data-a="rrLiga">▶ Comprar raros</button></div>
-          <div class="lvpad rrst"></div>
-          <details class="exp rrcfg"><summary>⚙ ajustes</summary>
-          <div class="opts rraba">
-            <label>abas <input data-o="rrTexto" placeholder="nomes das abas, separados por vírgula" spellcheck="false" style="width:220px"></label>
-            <button data-a="rrAbas" title="ler de novo a lista de abas do catálogo">↻ ler as abas</button>
-          </div>
-          <div class="opts"><select data-o="rrAba" class="wide" size="6"></select></div>
-          <div class="opts">
-            <label>comprar <input type="number" data-o="rrQtd" min="1" max="500" step="1" style="width:60px"> de cada item</label>
-            <label>olhar a cada <select data-o="rrIntervalo"><option value="500">0,5 s</option><option value="1000">1 s</option>
-              <option value="2000">2 s</option><option value="5000">5 s</option></select></label>
-          </div>
-          <div class="opts">
-            <label>gastar no máximo <input type="number" data-o="rrLimite" min="0" step="1" style="width:76px"> moedas <span class="dim">(0 = sem limite)</span></label>
-          </div>
-          <div class="opts">
-            <label><input type="checkbox" data-o="rrFecha"> fechar na hora o anúncio do hotel</label>
-            <label title="Aba que surgir no catálogo depois de ligar, com qualquer nome: compro nela o mobi que nunca esteve à venda (o que já era vendido em outra aba fica)"><input type="checkbox" data-o="rrNovas"> vigiar também toda aba nova que surgir (só mobi inédito)</label>
-            <label title="Ligou com a aba já cheia (a liquidação já abriu): compro também o que já está nela"><input type="checkbox" data-o="rrJaTem"> comprar também o que já está na aba</label>
-            <label><input type="checkbox" data-o="rrSoAvisar"> só avisar, não comprar</label>
-          </div>
-          <div class="actions"><button data-a="rrTeste" title="finjo que o item mais barato da aba acabou de aparecer (para ver funcionando)">🧪 testar</button></div>
-          </details>
-          <div class="lvpad rrcomp"></div>
-          <div class="lvpad"><b>registro</b></div>
-          <div class="rrlog"></div>
         </div>
         <div class="levelview" hidden>
           <div class="lvpad"><b>Observador de altura do piso</b> <span class="lvsrc dim"></span></div>
@@ -6814,6 +6862,46 @@
         </div>
         <pre class="log wlog"></pre>
       </div>
+      <div class="panel rrpanel" hidden>
+        <header class="rrhead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">💎 Comprar Raros</span><span class="sp"></span><button class="x" data-a="rrFechar" title="Fechar">[x]</button></header>
+        <div class="rrview">
+          <div class="lvpad"><span class="dim">Clique no botão e pode deixar: eu fico lendo o catálogo nas abas
+            <b>Raros</b>, <b>Edição Limitada</b> e <b>Black Friday</b> e, quando surgir algo novo, mostro o preço e compro na hora, sem perguntar
+            (ou, no modo 👆, só mostro e você compra clicando no item).
+            Se surgir uma <b>aba nova</b> no catálogo (com qualquer nome), vigio ela também e compro o mobi que acabou de lançar.
+            O anúncio que o hotel mostra antes do raro eu fecho sozinho. Não precisa abrir o catálogo (com a vigia ligada, o catálogo do jogo fica pulando para essas abas).</span></div>
+          <div class="opts rrmodo"><span class="dim">quando aparecer mobi novo:</span>
+            <label><input type="radio" name="rrModo" data-o="rrModoAuto"> 🤖 comprar todos automático</label>
+            <label><input type="radio" name="rrModo" data-o="rrModoManual"> 👆 só mostrar o preço: eu compro clicando no item</label></div>
+          <div class="actions"><button class="primary rrbig" data-a="rrLiga">▶ Comprar raros</button><button data-a="rrMedir" title="leio as abas uma vez e mostro quanto tempo leva (não liga nada, não compra nada)">⏱ medir a leitura</button></div>
+          <div class="lvpad rrst"></div>
+          <div class="lvpad rrtempo"></div>
+          <details class="exp rrcfg"><summary>⚙ ajustes</summary>
+          <div class="opts rraba">
+            <label>abas <input data-o="rrTexto" placeholder="nomes das abas, separados por vírgula" spellcheck="false" style="width:220px"></label>
+            <button data-a="rrAbas" title="ler de novo a lista de abas do catálogo">↻ ler as abas</button>
+          </div>
+          <div class="opts"><select data-o="rrAba" class="wide" size="6"></select></div>
+          <div class="opts">
+            <label>comprar <input type="number" data-o="rrQtd" min="1" max="500" step="1" style="width:60px"> de cada item</label>
+            <label>olhar a cada <select data-o="rrIntervalo"><option value="500">0,5 s</option><option value="1000">1 s</option>
+              <option value="2000">2 s</option><option value="5000">5 s</option></select></label>
+          </div>
+          <div class="opts">
+            <label>gastar no máximo <input type="number" data-o="rrLimite" min="0" step="1" style="width:76px"> moedas <span class="dim">(0 = sem limite)</span></label>
+          </div>
+          <div class="opts">
+            <label><input type="checkbox" data-o="rrFecha"> fechar na hora o anúncio do hotel</label>
+            <label title="Aba que surgir no catálogo depois de ligar, com qualquer nome: compro nela o mobi que nunca esteve à venda (o que já era vendido em outra aba fica)"><input type="checkbox" data-o="rrNovas"> vigiar também toda aba nova que surgir (só mobi inédito)</label>
+            <label title="Ligou com a aba já cheia (a liquidação já abriu): compro também o que já está nela"><input type="checkbox" data-o="rrJaTem"> comprar também o que já está na aba</label>
+          </div>
+          <div class="actions"><button data-a="rrTeste" title="finjo que o item mais barato da aba acabou de aparecer (para ver funcionando)">🧪 testar</button></div>
+          </details>
+          <div class="lvpad rrcomp"></div>
+          <div class="lvpad"><b>registro</b></div>
+          <div class="rrlog"></div>
+        </div>
+      </div>
       <div class="panel cnpanel" hidden>
         <header class="cnhead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">🧰 Ajudante de construção</span><span class="sp"></span><button class="x" data-a="cnFechar" title="Fechar">[x]</button></header>
           <div class="cnview">
@@ -6891,7 +6979,7 @@
     document.documentElement.appendChild(host);
 
     const $ = (sel) => root.querySelector(sel);
-    ui = { root, host, fab: $('.fab'), panel: $('.panel'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
+    ui = { root, host, fab: $('.fab'), panel: $('.panel'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
       tab: 'paste', filter: '', wsub: 'guia', wfilter: '' };
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
@@ -6908,6 +6996,13 @@
       renderCn();
     });
     for (const t of ['keydown', 'keyup', 'keypress']) ui.cnpanel.addEventListener(t, (e) => e.stopPropagation());
+    ui.fabrr.addEventListener('click', () => {
+      if (ui.fabrr.__arrastou) { ui.fabrr.__arrastou = false; return; }
+      ui.rrpanel.hidden = !ui.rrpanel.hidden;
+      if (!ui.rrpanel.hidden) root.appendChild(ui.rrpanel); // fica por cima das outras janelas
+      rrRender();
+    });
+    for (const t of ['keydown', 'keyup', 'keypress']) ui.rrpanel.addEventListener(t, (e) => e.stopPropagation());
 
     ui.fab.addEventListener('click', () => {
       if (ui.fab.__arrastou) { ui.fab.__arrastou = false; return; }
@@ -7121,9 +7216,11 @@
 
     makeDraggable(ui.panel, $('header'), 'copiador');
     makeDraggable(ui.cnpanel, $('.cnhead'), 'ajudante');
+    makeDraggable(ui.rrpanel, $('.rrhead'), 'raros');
     makeDraggable(ui.wpanel, $('.whead'), 'wired');
     makeDraggable(ui.fab, ui.fab, 'b-copiador', true);
     makeDraggable(ui.fabcn, ui.fabcn, 'b-ajudante', true);
+    makeDraggable(ui.fabrr, ui.fabrr, 'b-raros', true);
     makeDraggable(ui.fabw, ui.fabw, 'b-wired', true);
     ui.iabar = $('.iabar'); ui.iapanel = $('.iapanel'); ui.iain = $('.iain');
     for (const el of [ui.iabar, ui.iapanel]) for (const t of ['keydown', 'keyup', 'keypress']) el.addEventListener(t, (e) => e.stopPropagation());
@@ -7165,7 +7262,8 @@
     $('[data-o="rrJaTem"]').addEventListener('change', (e) => rrConfig({ jaTem: e.target.checked }));
     $('[data-o="rrFecha"]').addEventListener('change', (e) => rrConfig({ fechaAnuncio: e.target.checked }));
     $('[data-o="rrNovas"]').addEventListener('change', (e) => rrConfig({ abasNovas: e.target.checked }));
-    $('[data-o="rrSoAvisar"]').addEventListener('change', (e) => rrConfig({ soAvisar: e.target.checked }));
+    $('[data-o="rrModoAuto"]').addEventListener('change', (e) => { if (e.target.checked) rrConfig({ soAvisar: false }); });
+    $('[data-o="rrModoManual"]').addEventListener('change', (e) => { if (e.target.checked) rrConfig({ soAvisar: true }); });
     setTimeout(showWelcome, 0); // se o nick já chegou antes do painel
     vigiaAmigos();
     if (S.log.length) root.querySelectorAll('.log').forEach((pre) => { pre.textContent = S.log.join('\n'); });
@@ -7391,6 +7489,12 @@
     }
     if (a === 'close') { ui.panel.hidden = true; return; }
     if (a === 'cnFechar') { ui.cnpanel.hidden = true; return; }
+    if (a === 'rrFechar') { ui.rrpanel.hidden = true; return; }
+    if (a === 'rrCompraUm') { try { rrCompraUm(el.dataset.i); } catch (e) { toast(e.message, true, 5000); } return; }
+    if (a === 'rrMedir') {
+      try { const m = await rrMedir(); toast(m.n ? `⏱ ${m.n} aba(s) lidas em ${rrSeg(m.abas)}` : '⏱ nenhuma aba vigiada existe agora'); } catch (e) { toast(e.message, true, 5000); rrLog('✗ ' + e.message); }
+      return;
+    }
     if (a === 'furnidata') {
       const url = prompt('URL do FurnitureData.json do hotel (fica no renderer-config.json, campo "furnidata.url"):');
       if (!url) return;
@@ -7973,17 +8077,23 @@
   // A aba 💎 Raros (a compra rápida no catálogo).
   let rrPediuAbas = false;
   function rrRender() {
-    if (!ui || ui.tab !== 'raros') return;
+    if (!ui || !ui.fabrr) return;
+    // o botão 💎: ligado (com o tempo da última leitura) ou desligado
+    const rot = RR.on ? `💎 ligado${RR.tempo ? ` · ⏱ ${rrSeg(RR.tempo)}` : ''}` : '💎 Comprar Raros';
+    if (ui.fabrr.textContent !== rot) ui.fabrr.textContent = rot;
+    ui.fabrr.classList.toggle('on', RR.on);
+    if (ui.rrpanel.hidden) return;
     const $ = (sel) => ui.root.querySelector(sel);
     const act = ui.root.activeElement;
-    const set = (sel, v) => { const el = $(sel); if (!el || act === el) return; if (el.type === 'checkbox') el.checked = !!v; else if (String(el.value) !== String(v)) el.value = v; };
+    const set = (sel, v) => { const el = $(sel); if (!el || act === el) return; if ((el.type === 'checkbox' || el.type === 'radio')) el.checked = !!v; else if (String(el.value) !== String(v)) el.value = v; };
     if (!RR.todas.length && !rrPediuAbas && connected()) { rrPediuAbas = true; rrIndice().catch(() => { rrPediuAbas = false; }); }
     set('[data-o="rrTexto"]', RR.alvo.tipo === 'nome' ? RR.alvo.texto : (RR.alvo.nome || ''));
     set('[data-o="rrQtd"]', RR.qtd);
     set('[data-o="rrIntervalo"]', RR.intervalo);
     set('[data-o="rrLimite"]', RR.limite);
     set('[data-o="rrJaTem"]', RR.jaTem);
-    set('[data-o="rrSoAvisar"]', RR.soAvisar);
+    set('[data-o="rrModoAuto"]', !RR.soAvisar);
+    set('[data-o="rrModoManual"]', RR.soAvisar);
     set('[data-o="rrFecha"]', RR.fechaAnuncio);
     set('[data-o="rrNovas"]', RR.abasNovas);
     // a lista de abas: as do catálogo com algum dos nomes digitados
@@ -8008,7 +8118,7 @@
     if (RR.on) {
       st.push(`<b class="ok">● ligada</b> · ` + (RR.paginas.length ? 'olhando ' + RR.paginas.map((p) => `${p.nova ? '🆕 ' : ''}“${esc(p.nome)}”`).join(', ')
         : `esperando aparecer ${esc(rrAlvoTxt())}`) + (RR.abasNovas ? ' · e toda aba nova que surgir' : ''));
-      st.push(`${RR.soAvisar ? 'só aviso' : `compro ${RR.qtd} de cada item novo`} · ${RR.olhadas} olhada(s)` +
+      st.push(`${RR.soAvisar ? '👆 só mostro o item novo com o preço (você clica em comprar)' : `🤖 compro ${RR.qtd} de cada item novo`} · ${RR.olhadas} olhada(s)` +
         (RR.ultima ? ` · a última há ${String(((Date.now() - RR.ultima) / 1000).toFixed(1)).replace('.', ',')} s` : ''));
       if (RR.fechaAnuncio) st.push(`fecho o anúncio do hotel na hora${RR.fechados ? ` · ${RR.fechados} fechado(s)` : ''}`);
       if (!RR.rodando) st.push(`<span class="bad">parada: o jogo desconectou. Volta sozinha quando você entrar no hotel de novo.</span>`);
@@ -8018,9 +8128,39 @@
     if (RR.falhou) st.push(`<span class="bad">✗ a aba ${esc(RR.falhou)} não respondeu</span>`);
     if (RR.aviso) st.push(`<span class="bad">${esc(RR.aviso)}</span>`);
     $('.rrst').innerHTML = st.join('<br>');
+    // ⏱ quanto tempo leva a leitura das abas
+    const tp = [];
+    const pgs = RR.paginas.filter((p) => RR.tempoPg[p.id] != null).map((p) => `“${esc(p.nome)}” ${rrSeg(RR.tempoPg[p.id])}`);
+    if (RR.tempos.length) {
+      const media = RR.tempos.reduce((a, b) => a + b, 0) / RR.tempos.length;
+      tp.push(`⏱ <b>leitura das abas: ${rrSeg(RR.tempo)}</b> (média ${rrSeg(media)} · pior ${rrSeg(Math.max(...RR.tempos))}, das últimas ${RR.tempos.length})`);
+      tp.push(`item novo: eu vejo em até ~${rrSeg(RR.intervalo + media)} (olho a cada ${rrSeg(RR.intervalo)} + a leitura) · lista de abas: ${rrSeg(RR.tempoIdx)}`);
+    } else if (RR.medida) {
+      const m = RR.medida;
+      tp.push(m.n ? `⏱ <b>medido: ${m.n} aba(s) lidas juntas em ${rrSeg(m.abas)}</b> · lista de abas: ${rrSeg(m.idx)}`
+        : `⏱ lista de abas: ${rrSeg(m.idx)} · nenhuma aba vigiada existe agora`);
+      if (m.n) tp.push(`ligada, eu veria um item novo em até ~${rrSeg(RR.intervalo + m.abas)} (olho a cada ${rrSeg(RR.intervalo)} + a leitura)`);
+    } else tp.push(`<span class="dim">⏱ clique em “medir a leitura” para ver quanto tempo leva ler as abas${RR.medindo ? ' · medindo…' : ''}</span>`);
+    if (pgs.length) tp.push(`<span class="dim">cada aba: ${pgs.join(' · ')}</span>`);
+    const ultimas = RR.compras.filter((c) => c.ms).slice(0, 3).map((c) => `${esc(c.nome)} ${rrSeg(c.ms)}`);
+    if (ultimas.length) tp.push(`da hora que vi até a 1ª compra: ${ultimas.join(' · ')}`);
+    $('.rrtempo').innerHTML = tp.join('<br>');
+    $('[data-a="rrMedir"]').disabled = RR.medindo;
     const fim = { ok: '✓', limite: '– limite', saldo: '✗ sem moedas', semResposta: '✗ sem resposta', limitedSoldOut: '✗ esgotou', purchaseError: '✗ erro', purchaseNotAllowed: '✗ não deixou' };
-    $('.rrcomp').innerHTML = RR.compras.length ? '<b>compras</b><br>' + RR.compras.slice(0, 12).map((c) =>
-      `${esc(c.nome)}: ${c.veio * c.por} de ${RR.qtd > 0 ? Math.max(c.veio * c.por, (c.veio + c.falta) * c.por) : 0} ${c.fim ? esc(fim[c.fim] || c.fim) : '<span class="dim">comprando…</span>'}`).join('<br>') : '';
+    const q = Math.max(1, RR.qtd);
+    const lista = RR.compras.slice(0, 15).map((c) => {
+      const vezes = Math.ceil(q / c.por);
+      const total = rrPreco(vezes * c.credits, vezes * c.points, c.pointsType);
+      const naFila = RR.fila.includes(c);
+      const sit = c.fim === 'espera' ? '' : c.fim ? `<b>${esc(fim[c.fim] || c.fim)}</b>` : '<span class="dim">comprando…</span>';
+      const botao = naFila || c.fim === '' ? '' : `<button class="${c.fim === 'espera' ? 'primary' : ''}" data-a="rrCompraUm" data-i="${c.id}">🛒 comprar ${q}${c.veio ? ' de novo' : ''} · ${esc(total)}</button>`;
+      return `<div class="rrit"><b>${esc(c.nome)}</b> <span class="dim">${esc(c.onde || '')}</span><br>` +
+        `💰 <b>${esc(c.preco || rrPreco(c.credits, c.points, c.pointsType))}</b>${c.por > 1 ? ` (vem ${c.por})` : ''}` +
+        `${c.ltd ? ` · LTD${c.resta != null ? `, restam ${c.resta}` : ''}` : ''}${c.veio ? ` · comprei ${c.veio * c.por}` : ''} ${sit} ${botao}</div>`;
+    });
+    const htmlComp = lista.length ? '<b>mobis novos</b>' + lista.join('') : '';
+    const comp = $('.rrcomp');
+    if (comp.__h !== htmlComp) { comp.__h = htmlComp; comp.innerHTML = htmlComp; } // sem redesenhar à toa (o clique no botão não se perde)
     const log = $('.rrlog');
     const t = RR.log.slice(-80).join('\n') || 'nada ainda';
     if (log.textContent !== t) { log.textContent = t; log.scrollTop = log.scrollHeight; }
@@ -11050,6 +11190,9 @@
     if (soCn) ui.wpanel.hidden = true;
     if (!ui.fabcn.dataset.movido) ui.fabcn.style.bottom = soCn || soW ? '96px' : '';
     if (!ui.fabw.dataset.movido) ui.fabw.style.bottom = soW ? '134px' : '';
+    ui.fabrr.hidden = S.nivel !== 'total';
+    if (ui.fabrr.hidden) ui.rrpanel.hidden = true;
+    rrRender(); // o botão 💎 e a janela dele
     renderCn(); // a janela do ajudante se atualiza junto (só faz algo se estiver aberta)
     renderW(); // e a do Wired
     if (ui.panel.hidden) return;
@@ -11094,7 +11237,7 @@
     for (const sel of ['.panel > .status', '.panel > .exp', '.panel > .row2']) ui.root.querySelector(sel).hidden = !logged;
     ui.root.querySelector('.login').hidden = logged;
     if (!logged) {
-      for (const sel of ['.body', '.paste', '.levelview', '.ceoview', '.cdview', '.buildview', '.rrview']) ui.root.querySelector(sel).hidden = true;
+      for (const sel of ['.body', '.paste', '.levelview', '.ceoview', '.cdview', '.buildview']) ui.root.querySelector(sel).hidden = true;
       renderLogin();
       return;
     }
@@ -11104,12 +11247,12 @@
     const isCeo = ui.tab === 'ceo';
     const isCd = ui.tab === 'claude';
     const isBuild = ui.tab === 'build';
-    const isRr = ui.tab === 'raros';
+    if (ui.tab === 'raros') ui.tab = 'paste'; // virou um botão à parte (💎)
+    const isRr = false;
     // o Wired (guia, pedir e montar, ler e aprender) e o ajudante de construção têm a janela deles
     ui.root.querySelector('.filter').hidden = isPaste || isLevel || isCeo || isCd || isBuild || isRr || ui.tab === 'map' || ui.tab === 'obras';
     ui.root.querySelector('.body').hidden = isPaste || isLevel || isCeo || isCd || isBuild || isRr;
     ui.root.querySelector('.buildview').hidden = !isBuild;
-    ui.root.querySelector('.rrview').hidden = !isRr;
     ui.root.querySelector('.cdview').hidden = !isCd;
     ui.root.querySelector('.paste').hidden = !isPaste;
     ui.root.querySelector('.levelview').hidden = !isLevel;
