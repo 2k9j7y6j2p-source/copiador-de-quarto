@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.46
+// @version      3.0.47
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Copiador de Quarto]';
-  const VERSION = '3.0.46';
+  const VERSION = '3.0.47';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -2160,17 +2160,22 @@
 
   // Guarda as ofertas de cada página do catálogo que passa pelo cliente
   // (inclusive quando você mesmo abre o catálogo).
+  // a chave do mobi no catálogo guardado (null: não é mobi de chão/parede, ou é raro LTD)
+  function catKey(p) {
+    if (p.limited || (p.type !== 's' && p.type !== 'i')) return null;
+    const kind = p.type === 's' ? 'floor' : 'wall';
+    const cls = classnameOf(kind, p.spriteId);
+    return kind === 'wall' && PAINT_NAMES[cls]
+      ? `paint:${cls}:${p.extra}`
+      : itemKey(kind, p.spriteId, p.extra, kind === 'wall' && cls === 'poster');
+  }
   function learnOffers(page) {
     let learned = 0;
     for (const o of page.offers) {
       if (o.rent || o.products.length !== 1) continue;
       const p = o.products[0];
-      if (p.limited || (p.type !== 's' && p.type !== 'i')) continue;
-      const kind = p.type === 's' ? 'floor' : 'wall';
-      const cls = classnameOf(kind, p.spriteId);
-      const key = kind === 'wall' && PAINT_NAMES[cls]
-        ? `paint:${cls}:${p.extra}`
-        : itemKey(kind, p.spriteId, p.extra, kind === 'wall' && cls === 'poster');
+      const key = catKey(p);
+      if (!key) continue;
       const cand = {
         pageId: page.pageId, offerId: o.offerId, credits: o.credits, points: o.points,
         pointsType: o.pointsType, bundle: o.bundle, count: Math.max(1, p.count),
@@ -2428,18 +2433,25 @@
   //   · Ligar não pergunta mais nada (só quando "comprar também o que já está na aba" vai gastar na hora).
   //   · As abas vigiadas são pedidas todas de uma vez, e na hora em que o hotel avisa que atualizou o catálogo.
   //   · "Antes de aparecer um raro sempre aparece um anúncio": com a vigia ligada, fecho o anúncio do hotel na hora.
+  // 3.0.47 (2026-12-05), Black Friday: "fique lendo o catálogo e compre os mobis novos que lançarem na hora, após apertar o botão".
+  //   · Já vem vigiando também as abas com "black" no nome (Black Friday, Black Week…): o que aparecer nelas eu compro.
+  //   · Qualquer aba nova que surgir no catálogo depois de ligar (com qualquer nome) também é vigiada; nela eu compro só
+  //     mobi inédito (que nunca esteve à venda no catálogo guardado), para uma aba comum nova não gastar suas moedas.
+  //   · A lista de abas é relida a cada 10 s (e na hora em que o hotel avisa que atualizou o catálogo).
   const RAROS_KEY = 'copiadorDeQuarto.raros.v1';
   const RR_MAX_PAGINAS = 12;            // mais que isso: olho só as primeiras e peço para escolher a aba
   const RR_PAUSA_COMPRA = 1100;         // o hotel ignora compras com menos de 1 s entre elas
-  const RR_ABAS_PADRAO = 'raros, edição limitada';
-  const RR_GUARDA = ['on', 'qtd', 'intervalo', 'limite', 'soAvisar', 'jaTem', 'fechaAnuncio', 'alvo', 'base', 'gasto', 'ligouEm'];
+  const RR_ABAS_PADRAO = 'raros, edição limitada, black';
+  const RR_ABAS_ANTIGAS = ['raro', 'raros, edição limitada'];
+  const RR_GUARDA = ['on', 'qtd', 'intervalo', 'limite', 'soAvisar', 'jaTem', 'fechaAnuncio', 'abasNovas', 'conhecidas', 'alvo', 'base', 'gasto', 'ligouEm'];
   const RR = Object.assign(
-    { on: false, qtd: 1, intervalo: 1000, limite: 0, soAvisar: false, jaTem: false, fechaAnuncio: true, alvo: { tipo: 'nome', texto: RR_ABAS_PADRAO }, base: {}, gasto: 0, ligouEm: 0 },
+    { on: false, qtd: 1, intervalo: 1000, limite: 0, soAvisar: false, jaTem: false, fechaAnuncio: true, abasNovas: true, conhecidas: null, alvo: { tipo: 'nome', texto: RR_ABAS_PADRAO }, base: {}, gasto: 0, ligouEm: 0 },
     store.get(RAROS_KEY) || {},
     { rodando: false, paginas: [], todas: [], indiceEm: 0, republicou: false, olhadas: 0, ultima: 0, fila: [], comprando: false,
-      proxCompra: 0, log: [], erro: '', falhou: '', aviso: '', vistas: {}, compras: [], acorda: null, todasVer: 0, pubEm: 0, fechados: 0 });
-  // quem guardou a aba padrão antiga ("raro") passa para as duas abas novas
-  if (RR.alvo && RR.alvo.tipo === 'nome' && RR.alvo.texto === 'raro') RR.alvo = { tipo: 'nome', texto: RR_ABAS_PADRAO };
+      proxCompra: 0, log: [], erro: '', falhou: '', aviso: '', vistas: {}, compras: [], acorda: null, todasVer: 0, pubEm: 0, fechados: 0,
+      novas: {}, velhos: null });
+  // quem guardou a aba padrão antiga ("raro", "raros, edição limitada") passa para a nova (com as abas "black")
+  if (RR.alvo && RR.alvo.tipo === 'nome' && RR_ABAS_ANTIGAS.includes(RR.alvo.texto)) RR.alvo = { tipo: 'nome', texto: RR_ABAS_PADRAO };
   const RR_PONTOS = { 0: 'duckets', 5: 'diamantes' };
   function rrSalva() { const o = {}; for (const k of RR_GUARDA) o[k] = RR[k]; store.set(RAROS_KEY, o); }
   function rrLog(msg) {
@@ -2467,7 +2479,7 @@
   }
   // os nomes digitados, separados por vírgula ("raros, edição limitada")
   const rrNomes = (t) => String(t || '').split(/[,;]+/).map((s) => s.trim()).filter((s) => semAcento(s).trim());
-  const rrAspas = (l) => l.map((s) => `“${s}”`).join(' e ');
+  const rrAspas = (l) => { const q = l.map((s) => `“${s}”`); return q.length < 2 ? q.join('') : q.slice(0, -1).join(', ') + ' e ' + q[q.length - 1]; };
   const rrAlvoTxt = () => RR.alvo.tipo === 'id' ? `a aba “${RR.alvo.nome || RR.alvo.id}”`
     : `as abas com ${rrAspas(rrNomes(RR.alvo.texto)) || '“”'} no nome`;
   // a aba é vigiada? (as de dentro dela também são)
@@ -2495,14 +2507,46 @@
     walk(res.data.root, '', false, true);
     // a aba escolhida mudou de número (o hotel refez o catálogo): procura pelo nome dela
     if (RR.alvo.tipo === 'id' && RR.alvo.nome && !todas.some((p) => p.vigia)) { todas.length = 0; walk(res.data.root, '', false, false); }
-    const achadas = todas.filter((p) => p.vigia);
+    rrAbasNovas(todas);
+    const achadas = [...todas.filter((p) => p.nova), ...todas.filter((p) => p.vigia && !p.nova)];
     RR.todas = todas;
     RR.todasVer++;
-    RR.paginas = achadas.slice(0, RR_MAX_PAGINAS).map((p) => ({ id: p.id, nome: p.nome }));
+    RR.paginas = achadas.slice(0, RR_MAX_PAGINAS).map((p) => ({ id: p.id, nome: p.nome, nova: !!p.nova, soInedito: !!p.nova && !p.vigia }));
     RR.aviso = achadas.length > RR_MAX_PAGINAS ? `${achadas.length} abas com esse nome: olho só as ${RR_MAX_PAGINAS} primeiras. Escolha a aba certa na lista.` : '';
     RR.indiceEm = Date.now();
     rrRender();
     return RR.paginas;
+  }
+  // As abas que existiam quando liguei (número e nome); uma aba que não é nenhuma delas surgiu depois: é vigiada também.
+  const rrHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const rrAssAba = (p) => rrHash(semAcento(p.nome));
+  function rrConhece(todas) { RR.conhecidas = { ids: todas.map((p) => p.id), nomes: todas.map(rrAssAba) }; }
+  function rrAbasNovas(todas) {
+    if (!RR.on || !RR.abasNovas) return;
+    if (!RR.conhecidas || !Array.isArray(RR.conhecidas.ids)) { rrConhece(todas); rrSalva(); return; }
+    const ids = new Set(RR.conhecidas.ids), nomes = new Set(RR.conhecidas.nomes);
+    const novas = todas.filter((p) => !ids.has(p.id) && !nomes.has(rrAssAba(p)));
+    if (novas.length > RR_MAX_PAGINAS) { // muitas de uma vez: o hotel refez o catálogo, não é lançamento
+      rrLog(`O catálogo mudou inteiro (${novas.length} abas novas): não conto elas como lançamento`);
+      rrConhece(todas);
+      rrSalva();
+      return;
+    }
+    const primeira = novas.filter((p) => !RR.novas[p.id]);
+    // o que já estava à venda antes da aba nova aparecer (para comprar nela só mobi inédito)
+    if (primeira.length) RR.velhos = new Set(Object.keys(S.catalog.offers));
+    for (const p of novas) {
+      p.nova = true;
+      if (RR.novas[p.id]) continue;
+      RR.novas[p.id] = true;
+      rrLog(`🆕 Aba nova no catálogo: ${p.nome}` + (p.vigia ? '' : ' (compro nela só mobi inédito)'));
+      if (!p.vigia) gameNotice(`🆕 Aba nova no catálogo: ${p.nome}`);
+    }
+  }
+  // O mobi já estava à venda no catálogo antes da aba nova aparecer? (raro/LTD e pacote de mobis novos contam como inéditos)
+  function rrJaVendia(o) {
+    if (!RR.velhos || !o.products.length) return false;
+    return o.products.every((p) => { const k = catKey(p); return !!k && RR.velhos.has(k); });
   }
   // Pede uma aba ao hotel (o que vem é lido no listen() abaixo).
   async function rrOlha(pageId) {
@@ -2541,8 +2585,17 @@
     const nova = !(id in RR.base);
     const visto = new Set();
     for (const v of Object.values(RR.base)) if (v) for (const s of v) visto.add(s);
-    const novos = [];
+    let novos = [];
     for (const o of d.offers) { const s = rrAss(o); if (!visto.has(s)) { visto.add(s); novos.push(o); } }
+    // aba nova que não tem nome vigiado: só o mobi inédito (o que já era vendido em outra aba fica)
+    const pg = RR.paginas.find((p) => p.id === d.pageId);
+    if (pg && pg.soInedito) {
+      const velhos = novos.filter(rrJaVendia);
+      if (velhos.length) {
+        novos = novos.filter((o) => !velhos.includes(o));
+        rrLog(`${onde}: ${velhos.length} item(ns) já eram vendidos no catálogo, não comprei (${velhos.slice(0, 4).map(rrNome).join(', ')}${velhos.length > 4 ? '…' : ''})`);
+      }
+    }
     if (nova) rrLog(`Olhando ${onde}: ${novos.length} de ${agora.length} item(ns) contam como novos`);
     RR.base[id] = [...new Set([...(RR.base[id] || []), ...agora])];
     if (nova || novos.length) rrSalva();
@@ -2634,8 +2687,9 @@
     try {
       while (RR.on && connected()) {
         if (S.nivel !== 'total') { rrLog(`Sua conta não tem a compra rápida. ${CONTATO}`); break; }
-        // a lista de abas: de novo quando o hotel atualiza o catálogo, a cada 5 s enquanto a aba não existe e a cada 20 s
-        if (RR.republicou || Date.now() - RR.indiceEm > (RR.paginas.length ? 20000 : 5000)) {
+        // a lista de abas: de novo quando o hotel atualiza o catálogo, a cada 5 s enquanto a aba não existe e a cada 10 s
+        // (é assim que acho a aba nova da Black Friday, mesmo se o hotel não avisar)
+        if (RR.republicou || Date.now() - RR.indiceEm > (RR.paginas.length ? 10000 : 5000)) {
           RR.republicou = false;
           try { await rrIndice(); RR.erro = ''; } catch (e) { RR.erro = e.message; }
         }
@@ -2683,13 +2737,16 @@
     rrLog(msg.split('\n')[0]);
     RR.base = {};
     if (!RR.jaTem) for (const p of pags) RR.base[p.id] = RR.vistas[p.id] ? [...new Set(RR.vistas[p.id].map(rrAss))] : null;
+    rrConhece(RR.todas);
+    RR.novas = {};
+    RR.velhos = null;
     RR.gasto = 0;
     RR.fila = [];
     RR.compras = [];
     RR.on = true;
     RR.ligouEm = Date.now();
     rrSalva();
-    rrLog(`▶ Ligada: ${rrAlvoTxt()}${RR.soAvisar ? ', só aviso' : `, ${RR.qtd} de cada item novo`}`);
+    rrLog(`▶ Ligada: ${rrAlvoTxt()}${RR.abasNovas ? ' e toda aba nova que surgir' : ''}${RR.soAvisar ? ', só aviso' : `, ${RR.qtd} de cada item novo`}`);
     if (RR.jaTem) for (const p of pags) if (RR.vistas[p.id]) rrPagina({ pageId: p.id, offers: RR.vistas[p.id] }); // compra já o que está lá
     rrVigiaAnuncios();
     rrLoop();
@@ -2758,6 +2815,7 @@
     if ('soAvisar' in o) RR.soAvisar = !!o.soAvisar;
     if ('jaTem' in o) RR.jaTem = !!o.jaTem;
     if ('fechaAnuncio' in o) { RR.fechaAnuncio = !!o.fechaAnuncio; rrVigiaAnuncios(); }
+    if ('abasNovas' in o) RR.abasNovas = !!o.abasNovas;
     if ('alvo' in o && o.alvo) {
       const novo = o.alvo.tipo === 'id' ? { tipo: 'id', id: Number(o.alvo.id), nome: o.alvo.nome || '' } : { tipo: 'nome', texto: String(o.alvo.texto || '') };
       // ligada e mudou a aba: desligo (ligar de novo confirma o que vou comprar na aba nova)
@@ -6496,7 +6554,7 @@
           <div class="tabs">
             <button data-t="paste" class="tab-paste" title="Colar no meu quarto" aria-selected="true">🏠 Colar</button>
             <button data-t="build">🧱 Construções</button>
-            <button data-t="raros" title="Comprar raros: vigia as abas Raros e Edição Limitada e compra o que sair de novo">💎 Comprar Raros</button>
+            <button data-t="raros" title="Comprar raros: vigia as abas Raros, Edição Limitada, Black Friday e toda aba nova, e compra o que sair de novo">💎 Comprar Raros</button>
             <button class="more" type="button">mais ▸</button>
             <button data-t="floor" class="t2" title="Lista dos mobis do quarto">📦 Mobis</button>
             <button data-t="level" class="t2">🟫 Piso</button>
@@ -6545,8 +6603,9 @@
         </div>
         <div class="rrview" hidden>
           <div class="lvpad"><b>💎 Comprar Raros</b> <span class="dim">Clique no botão e pode deixar: eu fico lendo o catálogo nas abas
-            <b>Raros</b> e <b>Edição Limitada</b> e, quando surgir algo novo, compro na hora, sem perguntar. O anúncio que o hotel mostra
-            antes do raro eu fecho sozinho. Não precisa abrir o catálogo (com a vigia ligada, o catálogo do jogo fica pulando para essas abas).</span></div>
+            <b>Raros</b>, <b>Edição Limitada</b> e <b>Black Friday</b> e, quando surgir algo novo, compro na hora, sem perguntar.
+            Se surgir uma <b>aba nova</b> no catálogo (com qualquer nome), vigio ela também e compro o mobi que acabou de lançar.
+            O anúncio que o hotel mostra antes do raro eu fecho sozinho. Não precisa abrir o catálogo (com a vigia ligada, o catálogo do jogo fica pulando para essas abas).</span></div>
           <div class="actions"><button class="primary rrbig" data-a="rrLiga">▶ Comprar raros</button></div>
           <div class="lvpad rrst"></div>
           <details class="exp rrcfg"><summary>⚙ ajustes</summary>
@@ -6565,6 +6624,7 @@
           </div>
           <div class="opts">
             <label><input type="checkbox" data-o="rrFecha"> fechar na hora o anúncio do hotel</label>
+            <label title="Aba que surgir no catálogo depois de ligar, com qualquer nome: compro nela o mobi que nunca esteve à venda (o que já era vendido em outra aba fica)"><input type="checkbox" data-o="rrNovas"> vigiar também toda aba nova que surgir (só mobi inédito)</label>
             <label title="Ligou com a aba já cheia (a liquidação já abriu): compro também o que já está nela"><input type="checkbox" data-o="rrJaTem"> comprar também o que já está na aba</label>
             <label><input type="checkbox" data-o="rrSoAvisar"> só avisar, não comprar</label>
           </div>
@@ -7104,6 +7164,7 @@
     $('[data-o="rrLimite"]').addEventListener('change', (e) => { rrConfig({ limite: e.target.value }); e.target.value = RR.limite; });
     $('[data-o="rrJaTem"]').addEventListener('change', (e) => rrConfig({ jaTem: e.target.checked }));
     $('[data-o="rrFecha"]').addEventListener('change', (e) => rrConfig({ fechaAnuncio: e.target.checked }));
+    $('[data-o="rrNovas"]').addEventListener('change', (e) => rrConfig({ abasNovas: e.target.checked }));
     $('[data-o="rrSoAvisar"]').addEventListener('change', (e) => rrConfig({ soAvisar: e.target.checked }));
     setTimeout(showWelcome, 0); // se o nick já chegou antes do painel
     vigiaAmigos();
@@ -7924,6 +7985,7 @@
     set('[data-o="rrJaTem"]', RR.jaTem);
     set('[data-o="rrSoAvisar"]', RR.soAvisar);
     set('[data-o="rrFecha"]', RR.fechaAnuncio);
+    set('[data-o="rrNovas"]', RR.abasNovas);
     // a lista de abas: as do catálogo com algum dos nomes digitados
     const sel = $('[data-o="rrAba"]');
     const digitado = $('[data-o="rrTexto"]').value;
@@ -7944,8 +8006,8 @@
     $('[data-a="rrTeste"]').disabled = !RR.on;
     const st = [];
     if (RR.on) {
-      st.push(`<b class="ok">● ligada</b> · ` + (RR.paginas.length ? 'olhando ' + RR.paginas.map((p) => `“${esc(p.nome)}”`).join(', ')
-        : `esperando aparecer ${esc(rrAlvoTxt())}`));
+      st.push(`<b class="ok">● ligada</b> · ` + (RR.paginas.length ? 'olhando ' + RR.paginas.map((p) => `${p.nova ? '🆕 ' : ''}“${esc(p.nome)}”`).join(', ')
+        : `esperando aparecer ${esc(rrAlvoTxt())}`) + (RR.abasNovas ? ' · e toda aba nova que surgir' : ''));
       st.push(`${RR.soAvisar ? 'só aviso' : `compro ${RR.qtd} de cada item novo`} · ${RR.olhadas} olhada(s)` +
         (RR.ultima ? ` · a última há ${String(((Date.now() - RR.ultima) / 1000).toFixed(1)).replace('.', ',')} s` : ''));
       if (RR.fechaAnuncio) st.push(`fecho o anúncio do hotel na hora${RR.fechados ? ` · ${RR.fechados} fechado(s)` : ''}`);
