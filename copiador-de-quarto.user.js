@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.49
+// @version      3.0.50
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Copiador de Quarto]';
-  const VERSION = '3.0.49';
+  const VERSION = '3.0.50';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -1954,6 +1954,8 @@
   function copyPlanCheck(copy) {
     if (!copy || !copy.room) return { ok: true, on: 0, sunk: 0, pct: 0 };
     if (planChecks.has(copy)) return planChecks.get(copy);
+    // cópia com o código exato do piso (aba Piso ou gerada): quarto afundado de propósito, a planta vale
+    if (copy.room.pisoCode && copy.room.floorExact) return { ok: true, on: 0, sunk: 0, pct: 0 };
     const rows = planRows(copy.room.heightmap);
     let on = 0, sunk = 0, level = 0;
     for (const f of copy.floor || []) {
