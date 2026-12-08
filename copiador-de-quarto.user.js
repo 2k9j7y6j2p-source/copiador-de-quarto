@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.50
+// @version      3.0.51
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Copiador de Quarto]';
-  const VERSION = '3.0.50';
+  const VERSION = '3.0.51';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -5666,8 +5666,9 @@
     for (const a of anchors) {
       for (const i of b.items) {
         const x = (a ? a.x : 0) + i.dx, y = (a ? a.y : 0) + i.dy;
+        // a.z (colocar pelo clique): a mesma altura para todos os mobis, a construção não entorta em piso irregular
         floor.push({ name: i.name, classname: i.classname, spriteId: i.spriteId, x, y,
-          z: round(i.rz + (a ? floorAt(x, y) : 0)), rot: i.rot, height: i.height, state: i.state });
+          z: round(i.rz + (a ? (a.z != null ? a.z : floorAt(x, y)) : 0)), rot: i.rot, height: i.height, state: i.state });
       }
     }
     return { room: { id: null, model: null, heightmap: S.room.heightmap, paint: {} }, floor, wall: [] };
@@ -5715,7 +5716,51 @@
     if (job) { BUILDS.queue.push({ kind, b, opts }); toast(`Na fila: ${BUILDS.queue.length}`); return Promise.resolve(); }
     return buildJob(kind, b, opts).catch((e) => { pasteLog('Construção: ' + e.message); toast('Erro: ' + e.message, true); });
   }
-  const placeBuildAt = (b, x, y) => runBuild('place', b, { anchors: buildAnchors(b, x, y) });
+  // Clique para colocar: o quadrado clicado é o 1º mobi da construção (o primeiro da lista, o mais baixo) e ela
+  // inteira tem que caber no quarto. Se não cabe ali, empurro para o lugar mais perto onde cabe. Altura: a do
+  // quadrado clicado vale para todos os mobis; se o topo passar do :up 63, desço tudo, mesmo com :up negativo (até −25).
+  function buildCells(b) {
+    const cells = new Map();
+    for (const i of b.items) for (const [x, y] of footprintOf(i.spriteId, i.dx, i.dy, i.rot)) cells.set(x + ',' + y, [x, y]);
+    return [...cells.values()];
+  }
+  function buildFits(cells, ax, ay, rows) {
+    return cells.every(([x, y]) => { const c = (rows[ay + y] || '')[ax + x]; return c != null && c !== 'x' && c !== 'X'; });
+  }
+  function buildFit(b, x, y) {
+    const rows = planRows(S.room.heightmap);
+    const first = b.items[0] || { dx: 0, dy: 0 };
+    let ax = x - first.dx, ay = y - first.dy, moved = false;
+    const cells = buildCells(b);
+    if (!buildFits(cells, ax, ay, rows)) {
+      let best = null;
+      for (let r = 1; r <= 64 && !best; r++) {
+        for (let ddx = -r; ddx <= r; ddx++) {
+          for (let ddy = -r; ddy <= r; ddy++) {
+            if (Math.max(Math.abs(ddx), Math.abs(ddy)) !== r) continue;
+            const d = ddx * ddx + ddy * ddy;
+            if ((!best || d < best.d) && buildFits(cells, ax + ddx, ay + ddy, rows)) best = { x: ax + ddx, y: ay + ddy, d };
+          }
+        }
+      }
+      if (best) { ax = best.x; ay = best.y; moved = true; }
+    }
+    const top = Math.max(...b.items.map((i) => i.rz + (Number(i.height) > 0 ? Number(i.height) : 1)));
+    const low = Math.min(...b.items.map((i) => i.rz));
+    let z = floorAt(x, y);
+    if (z + top > 63) z = 63 - top;
+    if (z + low < -25) z = -25 - low;
+    return { x: ax, y: ay, z: round(z), moved };
+  }
+  function placeBuildAt(b, x, y, opts = {}) {
+    const a0 = buildFit(b, x, y);
+    const rows = planRows(S.room.heightmap), cells = buildCells(b);
+    const anchors = buildAnchors(b, a0.x, a0.y).map((a, k) => (k === 0 ? { x: a0.x, y: a0.y, z: a0.z } : { x: a.x, y: a.y, z: a0.z }))
+      .filter((a, k) => k === 0 || buildFits(cells, a.x, a.y, rows));
+    if (a0.moved) gameNotice(`🧱 “${b.name}” não cabia inteira aí: coloquei em x=${a0.x} y=${a0.y} para caber no quarto`);
+    if (a0.z < 0) pasteLog(`Construção: “${b.name}” vai com :up a partir de ${a0.z} para o topo caber no 63`);
+    return runBuild('place', b, { ...opts, anchors });
+  }
 
   // ---------------------------------------------------------------- lajotas: área caminhável
   //
@@ -6149,7 +6194,7 @@
           readDef: readWiredDef, params: wiredParams, apply: wmApplyJson, copy: wcopyFromSelection, paste: wcopyBuild, pasteConfig: wcfgStart, anchorOf: findCopyAnchor, piles: wiredPiles, deps: gameDeps, get personal() { return S.wcopies; }, repick: wmRepick, undo: () => { const l = WM.picks[WM.sys.papeis[WM.role][0]]; if (l) l.pop(); },
           get copied() { return S.wcopy; } },
         builds: { start: buildRecStart, stop: buildRecStop, list: () => BUILDS.list, counts: buildCounts, asCopy: buildAsCopy, job: buildJob,
-          anchors: buildAnchors, setPlace: (p) => Object.assign(BUILDS.place, p) }, setHideBare: (on) => { S.hideBare = !!on; store.set('copiadorDeQuarto.chaoSemMobi.v1', S.hideBare); scheduleRender(); },
+          anchors: buildAnchors, setPlace: (p) => Object.assign(BUILDS.place, p), fit: buildFit, placeAt: placeBuildAt }, setHideBare: (on) => { S.hideBare = !!on; store.set('copiadorDeQuarto.chaoSemMobi.v1', S.hideBare); scheduleRender(); },
         firstFloorNext: (level) => { S.firstFloorNext = level == null ? null : { level, roomId: null }; }, entry: () => S.floorObs.entry,
         taught: () => S.lvTaught.get(S.room.id) || new Map(),
       } },
