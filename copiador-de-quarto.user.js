@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.60
+// @version      3.0.61
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.60';
+  const VERSION = '3.0.61';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -7993,7 +7993,7 @@
     if (a === 'autoLimpar') { if (!AC.on) { AC.pontos = []; if (acMarcando()) AC.pick = false; acAviso('Pontos apagados.'); } return; }
     if (a === 'chatFechar') { ui.chatpanel.hidden = true; chatModo(false); renderChat(); return; }
     if (a === 'chatAba') { pvAba(Number(el.dataset.g) || 0); return; }
-    if (a === 'chatNovo') { PV.form = 'novo'; if (PV.conta === undefined) pvConta(); renderChat(); return; }
+    if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
     if (a === 'chatCancelar') { PV.form = ''; renderChat(); return; }
     if (a === 'chatConvidarAbrir') { PV.form = 'convidar'; renderChat(); return; }
     if (a === 'chatJaMandei') { await pvConta(); if (PV.conta === null) toast('Ainda não chegou: confira se mandou /vincular com o código certo no Discord', true, 5000); return; }
@@ -10398,11 +10398,16 @@
     const ler = (e) => { try { return JSON.parse(e.detail); } catch (_) { return null; } };
     W.document.addEventListener('vinichat:pronto', (e) => {
       const d = ler(e);
-      if (d && typeof d.versao === 'string') CH.versao = d.versao;
-      if (!CH.pronto) { CH.pronto = true; renderChat(); }
+      // fica a maior versão (se tiver um ajudante antigo instalado junto, ele não apaga a do novo)
+      const nova = d && typeof d.versao === 'string' && versaoMin(d.versao, CH.versao || '0.0.0') ? d.versao : CH.versao;
+      const mudou = !CH.pronto || nova !== CH.versao;
+      CH.versao = nova;
+      CH.pronto = true;
+      if (mudou) { renderChat(); if (pvPode() && PV.conta === undefined) setTimeout(pvCiclo, 50); }
     });
     W.document.addEventListener('vinichat:priv-resposta', (e) => {
       const d = ler(e);
+      if (d && !PV.respondeu) { PV.respondeu = true; renderChat(); } // quem responde aos chats privados já é o ajudante novo
       const f = d && PV.esperando.get(d.id);
       if (f) { PV.esperando.delete(d.id); f(d); }
     });
@@ -10494,27 +10499,27 @@
     devagar: 'Calma: espere um pouquinho para mandar de novo',
     grupo: 'Esse chat não existe mais ou você não está nele',
   };
-  const versaoMin = (v, min) => {
-    const a = String(v || '0').split('.').map(Number); const b = min.split('.').map(Number);
-    for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
+  function versaoMin(v, min) {
+    const a = String(v || '0').split('.').map(Number); const b = String(min).split('.').map(Number);
+    for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
     return true;
-  };
+  }
   // Pede ao ajudante (que põe a chave secreta) e devolve { status, json }.
-  function pvPedir(method, path, body) {
+  function pvPedir(method, path, body, espera = 20000) {
     if (!W.document || !W.CustomEvent) return Promise.resolve({ status: 0, json: null });
     const id = `p${Date.now()}-${++PV.n}`;
     const resp = new Promise((resolve) => {
       PV.esperando.set(id, resolve);
-      setTimeout(() => { if (PV.esperando.delete(id)) resolve({ status: 0, json: null }); }, 20000);
+      setTimeout(() => { if (PV.esperando.delete(id)) resolve({ status: 0, json: null }); }, espera);
     });
     W.document.dispatchEvent(new W.CustomEvent('vinichat:priv', { detail: JSON.stringify({ id, method, path, body }) }));
     return resp;
   }
   const pvErro = (r) => PV_ERROS[r.json && r.json.erro] || (r.status ? `Não deu certo agora (${(r.json && r.json.erro) || 'http ' + r.status})` : 'Sem conexão com o chat agora');
-  const pvPode = () => CH.pronto && versaoMin(CH.versao, '1.2.0');
+  const pvPode = () => CH.pronto && (PV.respondeu || versaoMin(CH.versao, '1.2.0'));
   async function pvConta() {
-    if (!pvPode()) return;
-    const r = await pvPedir('GET', '/app-chat/conta');
+    if (!CH.pronto) return;
+    const r = await pvPedir('GET', '/app-chat/conta', undefined, 5000);
     if (r.status !== 200 || !r.json) return;
     const antes = PV.conta;
     PV.conta = r.json.conta && typeof r.json.conta.nick === 'string' ? { nick: r.json.conta.nick } : null;
@@ -10615,7 +10620,7 @@
     if (PV.rodando) return; // o que está rodando agenda o próximo
     PV.rodando = true;
     try {
-      if (pvPode()) {
+      if (CH.pronto) {
         if (PV.conta === undefined || (PV.conta === null && (CH.aberto || PV.codigo))) await pvConta();
         else if (PV.conta) {
           PV.tick++;
