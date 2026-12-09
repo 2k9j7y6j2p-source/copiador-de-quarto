@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.69
+// @version      3.0.71
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -33,8 +33,8 @@
   const W = window;
   if (W.__roomCopier) return;
 
-  const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.69';
+  const TAG = '[čøbřǎ ťööłs]';
+  const VERSION = '3.0.71';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -837,7 +837,7 @@
   }
 
   // Boas-vindas em cima do chat, só na tela de quem usa o plugin (não vai para o chat do quarto).
-  const WELCOME = 'Bem vindo ao Script do VINIPETTER - ADD DC PARA VERSAO COMPLETA: Vinipetter';
+  const WELCOME = 'Bem vindo ao čøbřǎ ťööłs - ADD DC PARA VERSAO COMPLETA: Vinipetter';
   const WELCOME_VIP = ''; // segunda linha para quem não tem tudo: vazia, o convite já está no WELCOME
   // Valores dos raros do Império Habblet (imperiohabblet.com/valores), do arquivo que o bot botdiscordcobrita salva.
   // nome interno do mobi (minúsculo) → valor em reais, ou [valor, lotes] para LTD.
@@ -4795,7 +4795,7 @@
 
   // Diagnóstico do piso: o que o hotel mandou, como foi lido e o que está mudando a leitura.
   function floorDiag() {
-    const L = [`script_do_vinipetter v${VERSION} · diagnóstico do piso · ${new Date().toISOString()}`];
+    const L = [`cobra_tools v${VERSION} · diagnóstico do piso · ${new Date().toISOString()}`];
     L.push(`quarto ${S.room.id} · modelo ${S.room.model} · fonte: ${S.room.heightmap && !S.room.planDerived ? 'planta do hotel' : S.room.planDerived ? 'planta deduzida (empilhar + mobis)' : 'nenhuma'}`);
     if (S.room.heightmap && !S.room.planDerived) L.push('PLANTA DO HOTEL (como chegou):', ...planRows(S.room.heightmap).slice(0, 80));
     const st = S.floorObs.stack;
@@ -6046,8 +6046,8 @@
   // O texto que vai para o Claude: como responder + o quarto + o que o app já sabe + o seu pedido.
   function claudeContext(ask) {
     const L = [];
-    L.push('# Script do VINIPETTER → Claude',
-      'Me ajude a ensinar o “Script do VINIPETTER” (Tampermonkey, Habbo retrô com cliente Nitro). Responda em português do Brasil, curto.',
+    L.push('# čøbřǎ ťööłs → Claude',
+      'Me ajude a ensinar o “čøbřǎ ťööłs” (Tampermonkey, Habbo retrô com cliente Nitro). Responda em português do Brasil, curto.',
       'Alturas do piso: cada quadrado tem um nível inteiro (0 = chão). O app lê de 4 fontes: a planta (caracteres 0-9 e a-z), a altura de ' +
       'empilhar (só com o quadrado vazio; com mobi ela mostra o topo do mobi), o mobi mais baixo (fica na altura do piso) e o avatar em pé.',
       '',
@@ -7123,10 +7123,10 @@
       <button class="fab fabvip" title="V.I.P (arraste para mudar de lugar)"><span class="mkon" hidden>📍 marcando · </span>👑 V.I.P <span class="n">0</span></button>
       <button class="fab fabcn" title="Ajudante de construção (arraste para mudar de lugar)">🧰 Ajudante de construção</button>
       <button class="fab fabrr" title="Comprar Raros: vigia o catálogo e compra o que lançar (arraste para mudar de lugar)">💎 Comprar Raros</button>
-      <button class="fab fabchat" title="Chat do app: só quem tem o Script do VINIPETTER (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
+      <button class="fab fabchat" title="Chat čøbřǎ ťööłs: só quem tem o čøbřǎ ťööłs (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
       <button class="fab fabac" title="Autoclick (arraste para mudar de lugar)">🖱 Autoclick <span class="acon" hidden>● ligado</span></button>
       <div class="panel" hidden>
-        <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">Script do VINIPETTER <span class="ver">v${VERSION}</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>sair</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
+        <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">čøbřǎ ťööłs <span class="ver">v${VERSION}</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>sair</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
         <div class="login" hidden>
           <div class="lgbox">
             <div class="lgt">Login</div>
@@ -7525,10 +7525,10 @@
         </div>
       </div>
       <div class="panel chatpanel" hidden>
-        <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">👑 Chat do app</span><span class="sp"></span><button class="x som" data-a="chatSom" title="Som das mensagens novas">🔔</button><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
+        <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">👑 Chat čøbřǎ ťööłs</span><span class="sp"></span><button class="x som" data-a="chatSom" title="Som das mensagens novas">🔔</button><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
         <div class="dcwrap">
           <nav class="dcside">
-            <div class="dcsrv" title="Script do VINIPETTER">Script do VINIPETTER</div>
+            <div class="dcsrv" title="čøbřǎ ťööłs">čøbřǎ ťööłs</div>
             <div class="dcscroll">
               <div class="chattabs" hidden></div>
               <div class="dccat">Ajuda</div>
@@ -7536,22 +7536,22 @@
               <div class="dccat">Avisos</div>
               <button class="chtab dcsomb" data-a="chatSom" title="Liga ou desliga o som quando chega mensagem nova"></button>
             </div>
-            <a class="dcjoin" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer" title="Abre o nosso servidor do Discord">Entrar no chat do app</a>
+            <a class="dcjoin" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer" title="Abre o nosso servidor do Discord">Entrar no Chat čøbřǎ ťööłs</a>
             <div class="dcme"></div>
           </nav>
           <main class="dcmain">
             <div class="dctop"></div>
             <div class="dcguia" hidden>
-              <div class="dcgt">👋 Bem-vindo(a) ao Chat do app</div>
-              <p>Converse com todo mundo que usa o <b>Script do VINIPETTER</b>, sem sair do jogo. Para quem ainda está de fora, é assim:</p>
+              <div class="dcgt">👋 Bem-vindo(a) ao Chat čøbřǎ ťööłs</div>
+              <p>Converse com todo mundo que usa o <b>čøbřǎ ťööłs</b>, sem sair do jogo. Para quem ainda está de fora, é assim:</p>
               <ol>
                 <li><b>Instale o ajudante do chat</b> no Tampermonkey e recarregue o hotel (F5): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">instalar o ajudante</a>.</li>
-                <li>Clique em <b>Entrar no chat do app</b> (aqui embaixo, à esquerda). Abre o nosso Discord: entre no servidor.</li>
+                <li>Clique em <b>Entrar no Chat čøbřǎ ťööłs</b> (aqui embaixo, à esquerda). Abre o nosso Discord: entre no servidor.</li>
                 <li>No Discord, mande <code>/meunick SeuNick</code> com o seu nick do Habblet. O bot coloca o seu nick e libera o cargo de membro.</li>
                 <li>Pronto! Fale no <b># geral</b> aqui no jogo, crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b>: abre uma janelinha que só pede o microfone, sem Discord.</li>
               </ol>
               <p class="dcgn">🔒 O que se escreve aqui fica no app: os membros do Discord não leem. Os chats privados só os convidados veem.</p>
-              <a class="dcjoin big" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer">Entrar no chat do app</a>
+              <a class="dcjoin big" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer">Entrar no Chat čøbřǎ ťööłs</a>
             </div>
             <div class="chatsem" hidden>Para usar o chat, instale o <b>ajudante do chat</b> no Tampermonkey e recarregue o hotel:<br>
               <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">Instalar o ajudante do chat</a></div>
@@ -7560,7 +7560,7 @@
             <div class="chatpv" hidden></div>
             <div class="chatmsgs"></div>
             <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Conversar em #geral" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
-            <div class="chatinfo">Só quem tem o Script do VINIPETTER vê e fala aqui.</div>
+            <div class="chatinfo">Só quem tem o čøbřǎ ťööłs vê e fala aqui.</div>
           </main>
         </div>
       </div>
@@ -8088,7 +8088,7 @@
       return;
     }
     if (a === 'askUpgrade') {
-      copied(await copy(`Quero upgrade no Script do VINIPETTER. Minha conta no hotel: ${(S.me && S.me.name) || '?'}`), 'Pedido copiado: mande para o CEO');
+      copied(await copy(`Quero upgrade no čøbřǎ ťööłs. Minha conta no hotel: ${(S.me && S.me.name) || '?'}`), 'Pedido copiado: mande para o CEO');
       return;
     }
     if (a === 'loginCeo') {
@@ -8789,7 +8789,7 @@
     const r = S.room;
     const pi = planInfo(r.heightmap);
     return [
-      `Script do VINIPETTER v${VERSION} · ${typeof location !== 'undefined' ? location.host : ''}`,
+      `čøbřǎ ťööłs v${VERSION} · ${typeof location !== 'undefined' ? location.host : ''}`,
       `quarto: id=${r.id} modelo=${r.model} planta=${pi ? `${pi.w}x${pi.h} níveis ${pi.min}-${pi.max}` : 'NÃO RECEBIDA'} ` +
         `porta=${r.door ? `${r.door.x},${r.door.y},${r.door.dir}` : '?'} parede=${r.wallHeight}`,
       `cópia: ${S.copy ? `quarto ${S.copy.room.id}, planta ${S.copy.room.heightmap ? 'sim' : 'NÃO'}, porta ${S.copy.room.door ? 'sim' : 'não'}` : 'nenhuma'}`,
@@ -10542,7 +10542,7 @@
   }
 
   function wmClaudeText(ask) {
-    const L = ['# Pedido de wired para o Script do VINIPETTER (Habblet)',
+    const L = ['# Pedido de wired para o čøbřǎ ťööłs (Habblet)',
       'Monte um sistema de wired do Habblet para o pedido abaixo. Responda só com um bloco ```json``` neste formato:',
       '{"id":"curto","t":"título","d":"o que faz","campos":[["chave","rótulo","padrão"]],"papeis":[["chave","o que a pessoa clica no quarto",1]],' +
       '"pilhas":[[{"c":"classname do ativador","s":"texto com {chave}","i":[números],"ids":"chave do papel","d":0}, {"c":"classname do efeito"}]]}',
@@ -10575,7 +10575,7 @@
   // Pedir pela API: quem chama a API é o ajudante "Copiador de Quarto – Claude", outro script que roda isolado da
   // página e guarda a chave no Tampermonkey. Daqui só vai o texto do pedido e volta o texto da resposta.
   const API = { pronto: false, temChave: false, n: 0, run: false, esperando: new Map() };
-  const API_SISTEMA = 'Você monta sistemas de wired do Habblet para o plugin Script do VINIPETTER. Responda só com um bloco ```json``` no ' +
+  const API_SISTEMA = 'Você monta sistemas de wired do Habblet para o plugin čøbřǎ ťööłs. Responda só com um bloco ```json``` no ' +
     'formato pedido, sem texto fora dele, usando só os wired da lista. Pense em como cada pilha dispara no hotel antes de responder.';
   if (W.document && W.document.addEventListener) {
     W.document.addEventListener('copiador-claude:pronto', (e) => {
@@ -10603,7 +10603,7 @@
     W.document.dispatchEvent(new W.CustomEvent('copiador-claude:pedido', { detail: JSON.stringify({ id, pedido, sistema, texto, modo }) }));
     return resp;
   }
-  // 💬 Chat do app: só quem tem o Script do VINIPETTER fala. Quem leva as mensagens é o ajudante "Script do VINIPETTER –
+  // 💬 Chat do app: só quem tem o čøbřǎ ťööłs fala. Quem leva as mensagens é o ajudante "čøbřǎ ťööłs –
   // Chat" (outro script, porque o hotel não deixa este falar com sites de fora), que passa pelo bot do Discord.
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
   const CHAT_AJUDANTE = 'https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/chat-vinipetter.user.js';
@@ -10612,8 +10612,8 @@
   const CH = { versao: '', pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
   const CHAT_ERROS = {
     devagar: 'Calma: espere um pouquinho para mandar de novo',
-    bloqueado: `Você está bloqueado no chat do app. ${CONTATO}`,
-    desligado: 'O chat do app está desligado agora',
+    bloqueado: `Você está bloqueado no Chat čøbřǎ ťööłs. ${CONTATO}`,
+    desligado: 'O Chat čøbřǎ ťööłs está desligado agora',
     texto: `Mensagem vazia ou longa demais (até ${CHAT_MAX} letras)`,
     nick: 'Não sei o seu nick: entre no hotel primeiro',
   };
@@ -10714,7 +10714,7 @@
     esperando: new Map(), n: 0, timer: null, tick: 0, velho: false, sel: new Set(), pessoas: null,
   };
   const PV_ERROS = {
-    nao_vinculado: 'Essa pessoa ainda não abriu o 💬 Chat do app. Peça para ela abrir uma vez e tente de novo',
+    nao_vinculado: 'Essa pessoa ainda não abriu o 💬 Chat čøbřǎ ťööłs. Peça para ela abrir uma vez e tente de novo',
     ja_membro: 'Essa pessoa já está no chat',
     cheio: 'Chegou no limite (até 20 chats seus e 30 pessoas por chat)',
     nome: 'Escreva um nome para o chat (até 40 letras)',
@@ -10930,6 +10930,24 @@
   // 🎙 Voz própria (sem Discord): o hotel bloqueia o microfone, então a voz abre numa janelinha do site do bot,
   // que pede só o microfone. O ajudante pega um ingresso de uso único com o nick do jogo.
   const CHAT_VOZ = 'https://chatdoscrip.shardweb.app/voz';
+  // A janelinha abre pequena, como janela (nunca aba), em cima do jogo logo acima do chat do jogo.
+  function chatVozLugar() {
+    const W_ = 340, H_ = 420;
+    let x = null, y = null;
+    try {
+      const chat = document.querySelector('.chatinput-container') || document.querySelector('.chat-input');
+      const r = chat && chat.getBoundingClientRect();
+      const bordaX = Math.max(0, (W.outerWidth - W.innerWidth) / 2);
+      const bordaY = Math.max(0, W.outerHeight - W.innerHeight - bordaX);
+      const baseX = W.screenX + bordaX, baseY = W.screenY + bordaY;
+      if (r && r.width > 0) { x = baseX + r.right - W_; y = baseY + r.top - H_ - 12; }
+      else { x = baseX + W.innerWidth - W_ - 24; y = baseY + W.innerHeight - H_ - 120; }
+      const sw = (W.screen && W.screen.availWidth) || 1920, sh = (W.screen && W.screen.availHeight) || 1080;
+      x = Math.round(Math.max(0, Math.min(sw - W_, x)));
+      y = Math.round(Math.max(0, Math.min(sh - H_, y)));
+    } catch (_) { /* sem posição: o navegador escolhe */ }
+    return `popup=yes,width=${W_},height=${H_}` + (x !== null ? `,left=${x},top=${y}` : '');
+  }
   async function chatVozAbrir(sala) {
     if (!/^(geral|g\d{1,9})$/.test(sala)) return;
     if (!CH.pronto || !versaoMin(CH.versao, '1.5.0')) {
@@ -10941,7 +10959,8 @@
     const r = await pvPedir('POST', '/app-chat/voz/ticket', { sala }, 8000);
     const t = r.status === 200 && r.json && typeof r.json.ticket === 'string' && /^[0-9a-f]{20,80}$/.test(r.json.ticket) ? r.json.ticket : null;
     if (!t) { toast(r.status === 404 ? 'Você não está nesse canal' : 'Não consegui abrir a voz agora. Tente de novo.', true); return; }
-    const w = W.open(`${CHAT_VOZ}#t=${t}`, 'vozdochat', 'width=440,height=640');
+    const w = W.open(`${CHAT_VOZ}#t=${t}`, 'vozdochat', chatVozLugar());
+    if (w) { try { w.focus(); } catch (_) { /* outra origem */ } }
     if (!w) toast('O navegador bloqueou a janelinha da voz: permita pop-ups do habblet.city (ícone na barra de endereço) e clique de novo', true, 8000);
   }
   // ❔ Como funciona: aparece sozinho enquanto o ajudante do chat não está instalado.
@@ -10975,7 +10994,7 @@
     ui.root.querySelector('.dcguia').hidden = !guia;
     const top = guia ? '<span class="dchash">#</span>como-funciona' : PV.form === 'novo' ? '<span class="dchash">🔒</span>novo canal privado'
       : g ? `<span class="dchash">🔒</span>${esc(g.nome)}<span class="dcsub">${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}</span>`
-        : '<span class="dchash">#</span>geral<span class="dcsub">quem tem o Script do VINIPETTER</span>';
+        : '<span class="dchash">#</span>geral<span class="dcsub">quem tem o čøbřǎ ťööłs</span>';
     const topo = ui.root.querySelector('.dctop');
     if (topo.__h !== top) { topo.__h = top; topo.innerHTML = top; }
     const me = (S.me && S.me.name) || '';
@@ -11072,7 +11091,7 @@
     ui.root.querySelector('.chatmsgs').hidden = guia || (!naGeral && !(g && PV.conta));
     inp.placeholder = g ? `Conversar em 🔒 ${g.nome}` : 'Conversar em #geral';
     info.hidden = guia || (!naGeral && !g);
-    info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : 'Só quem tem o Script do VINIPETTER vê e fala aqui.';
+    info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : 'Só quem tem o čøbřǎ ťööłs vê e fala aqui.';
     return g;
   }
   // 🔔 Mensagem nova de outra pessoa com o chat fechado: aviso, sonzinho e o botão 💬 piscando até abrir.
@@ -11130,7 +11149,7 @@
       const quem = v.total
         ? `<b>${v.total}</b> ${v.total === 1 ? 'pessoa agora' : 'pessoas agora'}: ${esc(v.nomes.join(', '))}${v.total > v.nomes.length ? '…' : ''}`
         : 'ninguém agora: seja a primeira pessoa!';
-      const h = `<span class="vzt">🎙 Voz do app</span><span class="vzq">${quem}</span>` +
+      const h = `<span class="vzt">🎙 Voz čøbřǎ ťööłs</span><span class="vzq">${quem}</span>` +
         `<button class="vzbtn" data-a="chatVoz" data-sala="geral">🎙 Entrar na voz</button>`;
       if (vz.__h !== h) { vz.__h = h; vz.innerHTML = h; }
     }
@@ -11182,7 +11201,7 @@
   // ❓ Perguntar: dúvidas de quem usa o plugin, respondidas pelo Claude através do ajudante (a chave fica nele).
   const PERG_KEY = 'copiadorDeQuarto.perguntas.v1';
   const PERG = { run: false, msg: '', hist: (store.get(PERG_KEY) || []).slice(0, 8) };
-  const PERG_SISTEMA = 'Você é o ajudante do “Script do VINIPETTER” (no Tampermonkey: “Assistente de Construção”), um script do Tampermonkey para o ' +
+  const PERG_SISTEMA = 'Você é o ajudante do “čøbřǎ ťööłs” (no Tampermonkey: “Assistente de Construção”), um script do Tampermonkey para o ' +
     'Habblet, um hotel virtual em pixel art (cliente Nitro). Responda dúvidas de quem usa o plugin e de quem constrói ou monta wired no ' +
     'Habblet. Escreva em português do Brasil, simples e curto (no máximo uns 10 linhas), com passos numerados quando for um passo a passo. ' +
     'Use os nomes que aparecem no plugin e no jogo. Fale só das partes que a conta da pessoa tem. Não invente comandos, botões nem wired: ' +
