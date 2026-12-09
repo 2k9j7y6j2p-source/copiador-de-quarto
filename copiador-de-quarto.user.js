@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.64
+// @version      3.0.65
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.64';
+  const VERSION = '3.0.65';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6912,7 +6912,7 @@
       display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e2382b; color: #fff;
       font-size: 11px; line-height: 18px; text-align: center; text-shadow: none; box-shadow: 0 0 0 2px #fff;
     }
-    .panel.chatpanel { top: auto; bottom: 140px; right: 190px; width: min(380px, calc(100vw - 24px)); height: min(440px, calc(100vh - 160px)); }
+    .panel.chatpanel { top: auto; bottom: 140px; right: clamp(12px, calc(100vw - 612px), 190px); width: min(600px, calc(100vw - 24px)); height: min(470px, calc(100vh - 160px)); }
     .chatsem, .chatoff { margin: 8px 10px 0; padding: 8px 10px; border-radius: 6px; line-height: 1.5; }
     .chatsem { background: #fff4c4; border: 1px solid #d9b13b; }
     .chatsem a { color: var(--hi); font-weight: 700; }
@@ -6968,6 +6968,103 @@
     .chatin input { flex: 1; min-width: 0; }
     .chatin button { padding: 5px 12px; border-radius: 4px; }
     .chatinfo { padding: 0 10px 8px; color: var(--dim); font-size: 10.5px; }
+
+    /* 💬 chat do app com a cara do Discord */
+    .panel.chatpanel {
+      --dc-bg: #313338; --dc-side: #2b2d31; --dc-dark: #1e1f22; --dc-tx: #dbdee1; --dc-mute: #949ba4; --dc-hov: #35373c; --dc-sel: #404249;
+      --dc-blu: #5865f2; --dc-line: #3f4147;
+      overflow: hidden; background: var(--dc-bg); color: var(--dc-tx); border: 1px solid #111214; border-radius: 8px;
+      font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+    }
+    .panel.chatpanel header { background: var(--dc-dark); border-bottom: 1px solid #111214; border-radius: 0; box-shadow: none; padding: 6px 10px; }
+    .panel.chatpanel header .hd { color: var(--dc-mute); font-size: 12px; text-shadow: none; }
+    .panel.chatpanel header .x { color: var(--dc-mute); background: none; border: 0; box-shadow: none; }
+    .panel.chatpanel header .x:hover { color: #fff; }
+    .dcwrap { flex: 1; min-height: 0; display: flex; }
+    .dcside { width: 172px; flex: none; display: flex; flex-direction: column; background: var(--dc-side); }
+    .dcsrv {
+      padding: 10px 12px; font-weight: 700; color: #f2f3f5; border-bottom: 1px solid #1f2023; box-shadow: 0 1px 0 rgba(0, 0, 0, .2);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .dcscroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 8px; }
+    .panel.chatpanel .chattabs { display: block; margin: 0; }
+    .dccat { margin: 12px 4px 3px; color: var(--dc-mute); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+    .panel.chatpanel .chtab {
+      display: flex; align-items: center; gap: 6px; width: 100%; margin: 1px 0; padding: 5px 8px; border: 0; border-radius: 4px;
+      background: none; color: var(--dc-mute); font: inherit; font-size: 13px; font-weight: 500; text-align: left; text-decoration: none;
+      cursor: pointer; box-shadow: none; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .panel.chatpanel .chtab:hover { background: var(--dc-hov); color: var(--dc-tx); }
+    .panel.chatpanel .chtab.on { background: var(--dc-sel); color: #fff; }
+    .panel.chatpanel .chtab.nv { color: var(--dc-mute); }
+    .dchash { flex: none; width: 16px; text-align: center; color: #80848e; font-weight: 400; font-size: 15px; line-height: 1; }
+    .panel.chatpanel .chtn { margin-left: auto; background: #f23f43; box-shadow: none; }
+    .dcvn { margin-left: auto; padding: 0 5px; border-radius: 8px; background: #23a55a; color: #fff; font-size: 10px; line-height: 15px; }
+    .dcjoin {
+      display: block; margin: 6px 8px; padding: 8px 6px; border-radius: 4px; background: var(--dc-blu); color: #fff !important;
+      font-weight: 700; text-align: center; text-decoration: none; text-shadow: none;
+    }
+    .dcjoin:hover { background: #4752c4; }
+    .dcjoin.big { display: inline-block; margin: 10px 0 0; padding: 9px 18px; }
+    .dcme { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 7px 8px; background: #232428; }
+    .dcme:empty { display: none; }
+    .dcmen { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .dcmen b { color: #f2f3f5; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dcmen span { color: var(--dc-mute); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dcav {
+      flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 14px;
+    }
+    .dcme .dcav { width: 28px; height: 28px; font-size: 12px; }
+    .dcmain { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--dc-bg); }
+    .dctop {
+      display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border-bottom: 1px solid #26272b;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .15); color: #f2f3f5; font-weight: 700; white-space: nowrap; overflow: hidden;
+    }
+    .dcsub { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--dc-line); color: var(--dc-mute); font-weight: 400; font-size: 12px;
+      overflow: hidden; text-overflow: ellipsis; }
+    .dcguia { flex: 1; overflow: auto; padding: 14px 16px; line-height: 1.5; }
+    .dcguia .dcgt { color: #f2f3f5; font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .dcguia p { margin: 6px 0; }
+    .dcguia ol { margin: 8px 0; padding-left: 20px; }
+    .dcguia li { margin: 6px 0; }
+    .dcguia a:not(.dcjoin) { color: #00a8fc; }
+    .dcguia code { padding: 1px 5px; border-radius: 4px; background: var(--dc-dark); color: #f2f3f5; font-size: 12px; }
+    .dcgn { color: var(--dc-mute); font-size: 12px; }
+    .panel.chatpanel .chatmsgs { margin: 0; padding: 8px 4px 8px 0; background: none; border: 0; border-radius: 0; }
+    .panel.chatpanel .dcm { display: flex; gap: 10px; padding: 3px 12px; margin-top: 10px; }
+    .panel.chatpanel .dcm.cont { margin-top: 0; padding-top: 1px; padding-bottom: 1px; }
+    .panel.chatpanel .dcm:hover { background: #2e3035; }
+    .panel.chatpanel .dcm .dcvz { height: 0; }
+    .dcb { min-width: 0; flex: 1; }
+    .dch { display: flex; align-items: baseline; gap: 6px; }
+    .panel.chatpanel .dch b { font-weight: 600; }
+    .panel.chatpanel .dch .cht { color: var(--dc-mute); font-size: 10.5px; }
+    .dct { color: var(--dc-tx); overflow-wrap: anywhere; white-space: pre-wrap; }
+    .panel.chatpanel .chvazio { color: var(--dc-mute); }
+    .panel.chatpanel .chatin { margin: 0 12px 4px; padding: 0 0 0 12px; border-radius: 8px; background: #383a40; gap: 0; }
+    .panel.chatpanel .chatin input { padding: 10px 0; border: 0; background: none; color: var(--dc-tx); outline: none; box-shadow: none; font: inherit; }
+    .panel.chatpanel .chatin input::placeholder { color: #6d6f78; }
+    .panel.chatpanel .chatin button { margin: 4px; border: 0; border-radius: 6px; background: var(--dc-blu); color: #fff; box-shadow: none; text-shadow: none; }
+    .panel.chatpanel .chatinfo { padding: 0 12px 6px; color: var(--dc-mute); }
+    .panel.chatpanel .chatoff, .panel.chatpanel .chatsem { background: #3b2a2b; border-color: #6b3b3d; color: #f8b4b6; }
+    .panel.chatpanel .chatvoz { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); }
+    .panel.chatpanel .chatvoz .vzt { color: #f2f3f5; }
+    .panel.chatpanel .chatvoz .vzq { color: var(--dc-mute); }
+    .panel.chatpanel .chatvoz .vzbtn, .panel.chatpanel .pvvoz .vzbtn, .panel.chatpanel .pvbox button.vzbtn { background: #23a55a; border-color: #1a7f45; }
+    .panel.chatpanel .pvbox { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); color: var(--dc-tx); }
+    .panel.chatpanel .pvbox a, .panel.chatpanel .pvbox button.pvlink { color: #00a8fc; }
+    .panel.chatpanel .pvbox a.vzbtn, .panel.chatpanel .chatvoz a.vzbtn { color: #fff; }
+    .panel.chatpanel .pvbox button { border: 0; border-radius: 4px; background: #4e5058; color: #fff; box-shadow: none; text-shadow: none; }
+    .panel.chatpanel .pvbox button:hover { background: #6d6f78; }
+    .panel.chatpanel .pvbox button.primary { background: var(--dc-blu); }
+    .panel.chatpanel .pvbox input { background: var(--dc-dark); color: var(--dc-tx); border: 1px solid #111214; border-radius: 4px; }
+    .panel.chatpanel .pvcod { background: var(--dc-dark); color: #f2f3f5; border-color: var(--dc-blu); }
+    .panel.chatpanel .pvmem, .panel.chatpanel .pvconta, .panel.chatpanel .pvvazio, .panel.chatpanel .pvvoz.sem { color: var(--dc-mute); }
+    .panel.chatpanel .pvconta { border-top-color: var(--dc-line); }
+    .panel.chatpanel .pvvoz span { color: #f2f3f5; }
+    @media (max-width: 520px) { .dcside { width: 132px; } .dcsub { display: none; } }
 
     /* 💎 valor do raro: balão de fala do Habbo em cima do clique, só na sua tela */
     .rvfala {
@@ -7416,15 +7513,41 @@
       </div>
       <div class="panel chatpanel" hidden>
         <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">💬 Chat do app</span><span class="sp"></span><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
-        <div class="chattabs" hidden></div>
-        <div class="chatsem">Para usar o chat, instale o <b>ajudante do chat</b> no Tampermonkey e recarregue o hotel:<br>
-          <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">Instalar o ajudante do chat</a></div>
-        <div class="chatoff" hidden>Sem conexão com o chat agora. Tentando de novo…</div>
-        <div class="chatvoz" hidden></div>
-        <div class="chatpv" hidden></div>
-        <div class="chatmsgs"></div>
-        <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Escreva para quem tem o app…" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
-        <div class="chatinfo">Só quem tem o Script do VINIPETTER vê e fala aqui. As mensagens também vão para o Discord.</div>
+        <div class="dcwrap">
+          <nav class="dcside">
+            <div class="dcsrv" title="Script do VINIPETTER">Script do VINIPETTER</div>
+            <div class="dcscroll">
+              <div class="chattabs" hidden></div>
+              <div class="dccat">Ajuda</div>
+              <button class="chtab dcguiab" data-a="chatGuia"><span class="dchash">#</span>como-funciona</button>
+            </div>
+            <a class="dcjoin" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer" title="Abre o nosso servidor do Discord">Entrar no chat do app</a>
+            <div class="dcme"></div>
+          </nav>
+          <main class="dcmain">
+            <div class="dctop"></div>
+            <div class="dcguia" hidden>
+              <div class="dcgt">👋 Bem-vindo(a) ao Chat do app</div>
+              <p>Converse com todo mundo que usa o <b>Script do VINIPETTER</b>, sem sair do jogo. Para quem ainda está de fora, é assim:</p>
+              <ol>
+                <li><b>Instale o ajudante do chat</b> no Tampermonkey e recarregue o hotel (F5): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">instalar o ajudante</a>.</li>
+                <li>Clique em <b>Entrar no chat do app</b> (aqui embaixo, à esquerda). Abre o nosso Discord: entre no servidor.</li>
+                <li>No Discord, mande <code>/meunick SeuNick</code> com o seu nick do Habblet. O bot coloca o seu nick e libera o cargo de membro.</li>
+                <li>Pronto! Fale no <b># geral</b> aqui no jogo, crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b> pelo Discord.</li>
+              </ol>
+              <p class="dcgn">🔒 O que se escreve aqui fica no app: os membros do Discord não leem. Os chats privados só os convidados veem.</p>
+              <a class="dcjoin big" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer">Entrar no chat do app</a>
+            </div>
+            <div class="chatsem" hidden>Para usar o chat, instale o <b>ajudante do chat</b> no Tampermonkey e recarregue o hotel:<br>
+              <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">Instalar o ajudante do chat</a></div>
+            <div class="chatoff" hidden>Sem conexão com o chat agora. Tentando de novo…</div>
+            <div class="chatvoz" hidden></div>
+            <div class="chatpv" hidden></div>
+            <div class="chatmsgs"></div>
+            <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Conversar em #geral" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
+            <div class="chatinfo">Só quem tem o Script do VINIPETTER vê e fala aqui.</div>
+          </main>
+        </div>
       </div>
       <div class="panel vippanel" hidden>
         <header class="viphead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">👑 V.I.P</span><span class="sp"></span><button class="x" data-a="vipFechar" title="Fechar">[x]</button></header>
@@ -8001,6 +8124,7 @@
     if (a === 'autoLimpar') { if (!AC.on) { AC.pontos = []; if (acMarcando()) AC.pick = false; acAviso('Pontos apagados.'); } return; }
     if (a === 'chatFechar') { ui.chatpanel.hidden = true; chatModo(false); renderChat(); return; }
     if (a === 'chatAba') { pvAba(Number(el.dataset.g) || 0); return; }
+    if (a === 'chatGuia') { PV.form = PV.form === 'guia' ? '' : 'guia'; renderChat(); return; }
     if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
     if (a === 'chatCancelar') { PV.form = PV.form === 'discord' && !PV.aba ? 'novo' : ''; renderChat(); return; }
     if (a === 'chatConvidarAbrir') { PV.form = 'convidar'; renderChat(); return; }
@@ -10442,6 +10566,7 @@
   // Chat" (outro script, porque o hotel não deixa este falar com sites de fora), que passa pelo bot do Discord.
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
   const CHAT_AJUDANTE = 'https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/chat-vinipetter.user.js';
+  const CHAT_CONVITE = 'https://discord.gg/FqTXNbNcNC'; // servidor do chat do app (convite que não expira)
   const CHAT_MAX = 250;
   const CH = { versao: '', pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
   const CHAT_ERROS = {
@@ -10725,21 +10850,42 @@
     if (PV.aba) { pvLido(PV.aba); pvMensagens(PV.aba); }
     renderChat();
   }
+  // ❔ Como funciona: aparece sozinho enquanto o ajudante do chat não está instalado.
+  function chatGuia() { return PV.form === 'guia' || !CH.pronto; }
+  const DC_CORES = ['#f23f43', '#f0b232', '#23a55a', '#5865f2', '#eb459e', '#00a8fc', '#9b59b6', '#e67e22'];
+  function dcCor(nick) { let h = 0; for (const c of String(nick).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return DC_CORES[h % DC_CORES.length]; }
+  function dcAvatar(nick) { return `<span class="dcav" style="background:${dcCor(nick)}">${esc(String(nick).slice(0, 1).toUpperCase())}</span>`; }
   function renderChatPriv() {
     const abas = ui.root.querySelector('.chattabs');
     const pv = ui.root.querySelector('.chatpv');
     const inp = ui.root.querySelector('[data-o="chatTexto"]');
     const info = ui.root.querySelector('.chatinfo');
-    const g = PV.aba ? PV.grupos.find((x) => x.id === PV.aba) : null;
-    const tab = (id, rot, extra = '') => `<button class="chtab${PV.aba === id && PV.form !== 'novo' ? ' on' : ''}" data-a="chatAba" data-g="${id}">${rot}${extra}</button>`;
+    const guia = chatGuia();
+    const g = PV.aba && !guia ? PV.grupos.find((x) => x.id === PV.aba) : null;
+    const tab = (id, ico, rot, extra = '') => `<button class="chtab${PV.aba === id && !PV.form && !guia ? ' on' : ''}" data-a="chatAba" data-g="${id}"><span class="dchash">${ico}</span>${rot}${extra}</button>`;
     const nn = (gid) => { const n = pvNovas(gid); return n ? ` <span class="chtn">${n > 9 ? '9+' : n}</span>` : ''; };
-    const ht = tab(0, '🌐 Geral') + PV.grupos.map((x) => tab(x.id, `🔒 ${esc(x.nome)}`, nn(x.id))).join('') +
-      `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um chat privado">＋ Novo</button>`;
+    const vz = CH.voz
+      ? `<div class="dccat">Canais de voz</div><a class="chtab" href="${esc(CH.voz.link)}" target="_blank" rel="noopener noreferrer" title="Entrar na voz pelo Discord"><span class="dchash">🔊</span>voz-do-app${CH.voz.total ? ` <span class="dcvn">${CH.voz.total}</span>` : ''}</a>`
+      : '';
+    const ht = '<div class="dccat">Canais de texto</div>' + tab(0, '#', 'geral') +
+      `<div class="dccat">Chats privados</div>` + PV.grupos.map((x) => tab(x.id, '🔒', esc(x.nome), nn(x.id))).join('') +
+      `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um chat privado"><span class="dchash">＋</span>novo chat</button>` + vz;
     abas.hidden = !CH.pronto;
     if (abas.__h !== ht) { abas.__h = ht; abas.innerHTML = ht; }
+    ui.root.querySelector('.dcguiab').classList.toggle('on', guia);
+    ui.root.querySelector('.dcguia').hidden = !guia;
+    const top = guia ? '<span class="dchash">#</span>como-funciona' : PV.form === 'novo' ? '<span class="dchash">＋</span>novo chat privado'
+      : g ? `<span class="dchash">🔒</span>${esc(g.nome)}<span class="dcsub">${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}</span>`
+        : '<span class="dchash">#</span>geral<span class="dcsub">quem tem o Script do VINIPETTER</span>';
+    const topo = ui.root.querySelector('.dctop');
+    if (topo.__h !== top) { topo.__h = top; topo.innerHTML = top; }
+    const me = (S.me && S.me.name) || '';
+    const mh = me ? `${dcAvatar(me)}<span class="dcmen"><b>${esc(me)}</b><span>${PV.conta && PV.conta.discord ? '🎙 ' + esc(PV.conta.discord) : 'no app'}</span></span>` : '';
+    const meb = ui.root.querySelector('.dcme');
+    if (meb.__h !== mh) { meb.__h = mh; meb.innerHTML = mh; }
 
     let hp = '';
-    if (!CH.pronto) hp = '';
+    if (!CH.pronto || guia) hp = '';
     else if (PV.form === 'novo' || g) {
       if (!pvPode()) {
         hp = `<div class="pvbox">Para os chats privados, atualize o <b>ajudante do chat</b> (versão 1.2.0 ou mais nova): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">atualizar o ajudante</a> e recarregue o hotel.</div>`;
@@ -10798,14 +10944,14 @@
     }
     const res = pv.querySelector('.pvres');
     if (res && res.__h !== PV.res) { res.__h = PV.res; res.innerHTML = PV.res || ''; }
-    const naGeral = !PV.aba && PV.form !== 'novo';
+    const naGeral = !guia && !PV.aba && PV.form !== 'novo';
     ui.root.querySelector('.chatvoz').hidden = !naGeral || !CH.voz;
     const podeEscrever = naGeral || !!(g && PV.conta);
-    ui.root.querySelector('.chatin').hidden = !podeEscrever;
-    ui.root.querySelector('.chatmsgs').hidden = !naGeral && !(g && PV.conta);
-    inp.placeholder = g ? `Escreva para ${g.nome}…` : 'Escreva para quem tem o app…';
-    info.hidden = !naGeral && !g;
-    info.textContent = g ? `🔒 Só as pessoas deste chat veem. Não vai para o Discord.` : 'Só quem tem o Script do VINIPETTER vê e fala aqui. As mensagens também vão para o Discord.';
+    ui.root.querySelector('.chatin').hidden = guia || !podeEscrever;
+    ui.root.querySelector('.chatmsgs').hidden = guia || (!naGeral && !(g && PV.conta));
+    inp.placeholder = g ? `Conversar em 🔒 ${g.nome}` : 'Conversar em #geral';
+    info.hidden = guia || (!naGeral && !g);
+    info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : 'Só quem tem o Script do VINIPETTER vê e fala aqui.';
     return g;
   }
   function renderChat() {
@@ -10815,7 +10961,7 @@
     badge.textContent = novas > 99 ? '99+' : String(novas);
     badge.hidden = !novas || CH.aberto;
     if (ui.chatpanel.hidden) return;
-    ui.root.querySelector('.chatsem').hidden = CH.pronto;
+    ui.root.querySelector('.chatsem').hidden = true; // o ❔ Como funciona já explica como instalar
     ui.root.querySelector('.chatoff').hidden = !CH.pronto || CH.ok;
     const g = renderChatPriv();
     const vz = ui.root.querySelector('.chatvoz');
@@ -10833,9 +10979,17 @@
     const eu = ((S.me && S.me.name) || '').toLowerCase();
     const msgs = g ? (PV.msgs[g.id] || []) : CH.msgs;
     if (g) pvLido(g.id);
+    // estilo Discord: avatar e nome na primeira, as seguintes da mesma pessoa (até 5 min) ficam juntas
     box.innerHTML = msgs.length
-      ? msgs.map((m) => `<div class="chm${m.nick.toLowerCase() === eu ? ' eu' : ''}"><span class="cht">${m.em ? new Date(m.em).toTimeString().slice(0, 5) : ''}</span> ` +
-        `<b>${esc(m.nick)}</b> ${esc(m.texto)}</div>`).join('')
+      ? msgs.map((m, i) => {
+        const hora = m.em ? new Date(m.em).toTimeString().slice(0, 5) : '';
+        const ant = msgs[i - 1];
+        const junto = ant && ant.nick.toLowerCase() === m.nick.toLowerCase() && m.em && ant.em && m.em - ant.em < 300000;
+        const cls = `chm dcm${m.nick.toLowerCase() === eu ? ' eu' : ''}${junto ? ' cont' : ''}`;
+        return junto
+          ? `<div class="${cls}"><span class="dcav dcvz" title="${hora}"></span><div class="dcb"><div class="dct">${esc(m.texto)}</div></div></div>`
+          : `<div class="${cls}">${dcAvatar(m.nick)}<div class="dcb"><div class="dch"><b style="color:${dcCor(m.nick)}">${esc(m.nick)}</b><span class="cht">${hora}</span></div><div class="dct">${esc(m.texto)}</div></div></div>`;
+      }).join('')
       : `<div class="chvazio">${CH.pronto ? (g ? 'Chat novo. Convide alguém e diga oi!' : 'Ninguém falou ainda. Diga oi!') : ''}</div>`;
     if (box.__aba !== PV.aba) { box.__aba = PV.aba; box.scrollTop = box.scrollHeight; }
     if (noFim) box.scrollTop = box.scrollHeight;
