@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Script do VINIPETTER – Chat
 // @namespace    copiador-de-quarto
-// @version      1.4.0
+// @version      1.5.0
 // @description  Ajudante do chat do Script do VINIPETTER: leva as mensagens entre quem tem o script, passando pelo bot do Discord (CHAT PRIVADO HABBLET).
 // @match        *://*.habblet.city/*
 // @match        *://habblet.city/*
@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   const BASE = 'https://chatdoscrip.shardweb.app';
-  const VERSAO = '1.4.0';
+  const VERSAO = '1.5.0';
   let desde = 0;       // id da última mensagem recebida
   let aberto = false;  // janela do chat aberta: busca mais rápido
   let timer = null;
@@ -125,7 +125,7 @@
 
   // Chats privados: o jogo pede, o ajudante põe a chave e leva ao bot. Só os caminhos dos chats privados.
   const Q = "(\\?q=[A-Za-z0-9%._~!*'()-]{0,120})?";
-  const PRIV = new RegExp('^/app-chat/(conta(/codigo|/entrar|/discord)?|pessoas' + Q + '|discord/membros' + Q +
+  const PRIV = new RegExp('^/app-chat/(conta(/codigo|/entrar|/discord)?|voz/ticket|pessoas' + Q + '|discord/membros' + Q +
     '|grupos(/\\d{1,9}/(convidar|sair|enviar|mensagens(\\?desde=\\d{1,12})?))?)$');
   document.addEventListener('vinichat:priv', async (e) => {
     const d = ler(e);
