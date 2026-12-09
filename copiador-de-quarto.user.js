@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.59
+// @version      3.0.60
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.59';
+  const VERSION = '3.0.60';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6253,7 +6253,7 @@
     // o chat é montado mais abaixo no arquivo: lido só quando alguém pede (antes disso as constantes ainda não existem)
     autoclick: { get estado() { return AC; }, get cfg() { return AC_CFG; }, iniciar: (o) => { Object.assign(AC_CFG, o || {}); acIniciar(); },
       parar: (m) => acPara(m || 'teste'), marcar: () => acMarcar(), marcou: (x, y) => acMarcou(x, y) },
-    chat: { get estado() { return CH; }, enviar: chatEnviar, ola: chatOla, novas: () => chatNovas(), modo: chatModo },
+    chat: { get estado() { return CH; }, get priv() { return PV; }, enviar: chatEnviar, ola: chatOla, novas: () => chatNovas(), modo: chatModo, ciclo: () => pvCiclo(), aba: (g) => pvAba(g), codigo: () => pvCodigo(), criar: (n) => pvCriar(n), convidar: (g, n) => pvConvidar(g, n), sair: (g) => pvSair(g) },
     raros: { valor: valorRaro, fonte: RAROS_FONTE, total: Object.keys(RAROS_VALORES).length, get ultimo() { return RV.ultimo; },
       mostrar: (nome, classname) => { const v = valorRaro(classname); if (v) raroFala(nome, v); return v; } },
     paste: { makeCtx, normalizeCopy, parseCopyText, setCopy, saveCurrentRoom, makePlan, buyMissing, placeAll, pasteAll,
@@ -6928,6 +6928,27 @@
       font-weight: 700; text-decoration: none; text-shadow: 0 1px 0 rgba(0, 0, 0, .3);
     }
     .chatvoz .vzbtn:hover { background: linear-gradient(#7d88f5, #5761d6); }
+    .chattabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 10px 0; }
+    .chtab { padding: 3px 9px; border-radius: 12px; border: 1px solid var(--line); background: #f1f4f6; font-weight: 700; font-size: 11px; cursor: pointer; }
+    .chtab.on { background: linear-gradient(#ffe27a, #f5b400); border-color: #b88300; }
+    .chtab.nv { color: var(--hi); }
+    .chtn { display: inline-block; min-width: 15px; padding: 0 4px; border-radius: 8px; background: #e2382b; color: #fff; font-size: 10px; line-height: 15px; text-align: center; }
+    .pvbox { margin: 8px 10px 0; padding: 8px 10px; border-radius: 6px; background: #f6f2ff; border: 1px solid #b6a2e6; line-height: 1.5; }
+    .pvbox a { color: var(--hi); font-weight: 700; }
+    .pvbox button { padding: 3px 10px; border-radius: 4px; margin-left: 4px; border: 1px solid #8a7bb8; background: linear-gradient(#fff, #e6e0f5); font-weight: 700; cursor: pointer; }
+    .pvbox button.primary { border-color: #1d5f86; background: linear-gradient(#5aa0cc, #2f6f97); color: #fff; }
+    .pvcod { margin: 6px 0; padding: 6px; text-align: center; font: 700 18px/1.2 monospace; letter-spacing: 2px; background: #fff; border: 1px dashed #7d62c9; border-radius: 6px; user-select: all; }
+    .pvrow { display: flex; gap: 6px; margin: 6px 0 2px; }
+    .pvrow input { flex: 1; min-width: 0; }
+    .pvrow button { margin-left: 0; }
+    .pvmem { color: var(--dim); overflow-wrap: anywhere; }
+    .pvvoz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+    .pvvoz span { flex: 1; min-width: 120px; color: #4752c4; font-weight: 700; }
+    .pvvoz.sem { color: var(--dim); font-size: 10.5px; }
+    .pvvoz .vzbtn {
+      padding: 4px 10px; border-radius: 4px; border: 1px solid #2f379a; background: linear-gradient(#6b77f0, #4752c4); color: #fff;
+      font-weight: 700; text-decoration: none; text-shadow: 0 1px 0 rgba(0, 0, 0, .3);
+    }
     .chatmsgs { flex: 1; min-height: 60px; overflow: auto; margin: 8px 10px 0; padding: 6px 8px; background: #fff; border: 1px solid var(--line);
       border-radius: 6px; line-height: 1.45; }
     .chm { padding: 2px 0; overflow-wrap: anywhere; }
@@ -7387,10 +7408,12 @@
       </div>
       <div class="panel chatpanel" hidden>
         <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">💬 Chat do app</span><span class="sp"></span><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
+        <div class="chattabs" hidden></div>
         <div class="chatsem">Para usar o chat, instale o <b>ajudante do chat</b> no Tampermonkey e recarregue o hotel:<br>
           <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">Instalar o ajudante do chat</a></div>
         <div class="chatoff" hidden>Sem conexão com o chat agora. Tentando de novo…</div>
         <div class="chatvoz" hidden></div>
+        <div class="chatpv" hidden></div>
         <div class="chatmsgs"></div>
         <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Escreva para quem tem o app…" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
         <div class="chatinfo">Só quem tem o Script do VINIPETTER vê e fala aqui. As mensagens também vão para o Discord.</div>
@@ -7462,6 +7485,7 @@
     for (const t of ['keydown', 'keyup', 'keypress']) ui.chatpanel.addEventListener(t, (e) => e.stopPropagation());
     $('[data-o="chatTexto"]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); action('chatEnviar'); } });
     setTimeout(chatOla, 1500); // o ajudante começa a contar as mensagens novas
+    setTimeout(pvCiclo, 4000); // chats privados: confere a conta e conta as novas
 
     ui.fab.addEventListener('click', () => {
       if (ui.fab.__arrastou) { ui.fab.__arrastou = false; return; }
@@ -7968,6 +7992,33 @@
     if (a === 'autoPronto') { AC.pick = false; acAviso(`🔁 ${AC.pontos.length} ${AC.pontos.length === 1 ? 'ponto' : 'pontos'} na sequência. Clique em ▶ Começar.`); return; }
     if (a === 'autoLimpar') { if (!AC.on) { AC.pontos = []; if (acMarcando()) AC.pick = false; acAviso('Pontos apagados.'); } return; }
     if (a === 'chatFechar') { ui.chatpanel.hidden = true; chatModo(false); renderChat(); return; }
+    if (a === 'chatAba') { pvAba(Number(el.dataset.g) || 0); return; }
+    if (a === 'chatNovo') { PV.form = 'novo'; if (PV.conta === undefined) pvConta(); renderChat(); return; }
+    if (a === 'chatCancelar') { PV.form = ''; renderChat(); return; }
+    if (a === 'chatConvidarAbrir') { PV.form = 'convidar'; renderChat(); return; }
+    if (a === 'chatJaMandei') { await pvConta(); if (PV.conta === null) toast('Ainda não chegou: confira se mandou /vincular com o código certo no Discord', true, 5000); return; }
+    if (/^chat(Codigo|Criar|Convidar|Sair)$/.test(a)) {
+      if (PV.ocupado) return;
+      const campo = (o) => { const c = ui.root.querySelector(`[data-o="${o}"]`); return c ? c.value.replace(/\s+/g, ' ').trim() : ''; };
+      let erro = null;
+      PV.ocupado = true;
+      try {
+        if (a === 'chatCodigo') erro = await pvCodigo();
+        if (a === 'chatCriar') erro = await pvCriar(campo('chatNome'));
+        if (a === 'chatConvidar') {
+          const nick = campo('chatConvite');
+          erro = await pvConvidar(PV.aba, nick);
+          if (!erro) toast(`✅ ${nick} entrou no chat (avisei no Discord)`);
+        }
+        if (a === 'chatSair') {
+          const g = PV.grupos.find((x) => x.id === PV.aba);
+          if (g && confirm(g.dono ? `Apagar o chat "${g.nome}" para todo mundo (com o canal de voz)?` : `Sair do chat "${g.nome}"?`)) erro = await pvSair(g.id);
+        }
+      } finally { PV.ocupado = false; }
+      if (erro) toast(erro, true, 5000);
+      renderChat();
+      return;
+    }
     if (a === 'chatEnviar') {
       const inp = ui.root.querySelector('[data-o="chatTexto"]');
       if (CH.enviando) return;
@@ -10335,7 +10386,7 @@
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
   const CHAT_AJUDANTE = 'https://cobritabot.shardweb.app/chat-vinipetter.user.js';
   const CHAT_MAX = 250;
-  const CH = { pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
+  const CH = { versao: '', pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
   const CHAT_ERROS = {
     devagar: 'Calma: espere um pouquinho para mandar de novo',
     bloqueado: `Você está bloqueado no chat do app. ${CONTATO}`,
@@ -10345,7 +10396,16 @@
   };
   if (W.document && W.document.addEventListener) {
     const ler = (e) => { try { return JSON.parse(e.detail); } catch (_) { return null; } };
-    W.document.addEventListener('vinichat:pronto', () => { if (!CH.pronto) { CH.pronto = true; renderChat(); } });
+    W.document.addEventListener('vinichat:pronto', (e) => {
+      const d = ler(e);
+      if (d && typeof d.versao === 'string') CH.versao = d.versao;
+      if (!CH.pronto) { CH.pronto = true; renderChat(); }
+    });
+    W.document.addEventListener('vinichat:priv-resposta', (e) => {
+      const d = ler(e);
+      const f = d && PV.esperando.get(d.id);
+      if (f) { PV.esperando.delete(d.id); f(d); }
+    });
     W.document.addEventListener('vinichat:mensagens', (e) => {
       const d = ler(e);
       if (!d) return;
@@ -10385,7 +10445,7 @@
   function chatModo(aberto) {
     CH.aberto = aberto;
     if (W.document && W.CustomEvent) W.document.dispatchEvent(new W.CustomEvent('vinichat:modo', { detail: JSON.stringify({ aberto }) }));
-    if (aberto) chatLido();
+    if (aberto) { chatLido(); if (PV.aba) pvLido(PV.aba); setTimeout(pvCiclo, 300); }
   }
   function chatLido() {
     const ultimo = CH.msgs.length ? CH.msgs[CH.msgs.length - 1].id : 0;
@@ -10394,7 +10454,7 @@
   // Mensagens novas dos outros (o número no botão 💬).
   const chatNovas = () => {
     const eu = ((S.me && S.me.name) || '').toLowerCase();
-    return CH.msgs.filter((m) => m.id > CH.lido && m.nick.toLowerCase() !== eu).length;
+    return CH.msgs.filter((m) => m.id > CH.lido && m.nick.toLowerCase() !== eu).length + pvNovas();
   };
   // Manda uma mensagem com o seu nick do hotel. Devolve null se foi, ou o texto do erro.
   async function chatEnviar(texto) {
@@ -10404,6 +10464,7 @@
     if (!nick) return CHAT_ERROS.nick;
     if (!CH.pronto) { chatOla(); await sleep(700); }
     if (!CH.pronto) return 'Instale o ajudante do chat (link na janela do chat) e recarregue o hotel';
+    if (PV.aba) return pvEnviar(PV.aba, t);
     const id = `c${Date.now()}-${++CH.n}`;
     const resp = new Promise((resolve) => {
       CH.esperando.set(id, resolve);
@@ -10414,6 +10475,224 @@
     if (r.ok) return null;
     return CHAT_ERROS[r.erro] || `Não consegui mandar agora (${r.erro || 'erro'}). Tente de novo.`;
   }
+
+  // 🔒 Chats privados: só quem a pessoa convidar (pelo nick do jogo) vê. Para o bot saber quem é quem, o ajudante guarda
+  // uma chave secreta e a pessoa a liga ao Discord com /vincular CÓDIGO. Cada chat pode ter um canal de voz privado no Discord.
+  const PV_LIDO_KEY = 'copiadorDeQuarto.chatPrivLido.v1';
+  const PV = {
+    conta: undefined, // undefined: ainda não sei · null: não vinculou · { nick }
+    codigo: null, grupos: [], aba: 0, form: '', msgs: {}, lido: (() => { try { return JSON.parse(store.get(PV_LIDO_KEY) || '{}') || {}; } catch (_) { return {}; } })(),
+    esperando: new Map(), n: 0, timer: null, tick: 0, velho: false,
+  };
+  const PV_ERROS = {
+    nao_vinculado: 'Esse nick ainda não ligou o app ao Discord. Peça para a pessoa abrir o 💬 Chat e usar /vincular',
+    ja_membro: 'Essa pessoa já está no chat',
+    cheio: 'Chegou no limite (até 20 chats seus e 30 pessoas por chat)',
+    nome: 'Escreva um nome para o chat (até 40 letras)',
+    nick: 'Escreva o nick do jogo de quem você quer chamar',
+    texto: `Mensagem vazia ou longa demais (até ${CHAT_MAX} letras)`,
+    devagar: 'Calma: espere um pouquinho para mandar de novo',
+    grupo: 'Esse chat não existe mais ou você não está nele',
+  };
+  const versaoMin = (v, min) => {
+    const a = String(v || '0').split('.').map(Number); const b = min.split('.').map(Number);
+    for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
+    return true;
+  };
+  // Pede ao ajudante (que põe a chave secreta) e devolve { status, json }.
+  function pvPedir(method, path, body) {
+    if (!W.document || !W.CustomEvent) return Promise.resolve({ status: 0, json: null });
+    const id = `p${Date.now()}-${++PV.n}`;
+    const resp = new Promise((resolve) => {
+      PV.esperando.set(id, resolve);
+      setTimeout(() => { if (PV.esperando.delete(id)) resolve({ status: 0, json: null }); }, 20000);
+    });
+    W.document.dispatchEvent(new W.CustomEvent('vinichat:priv', { detail: JSON.stringify({ id, method, path, body }) }));
+    return resp;
+  }
+  const pvErro = (r) => PV_ERROS[r.json && r.json.erro] || (r.status ? `Não deu certo agora (${(r.json && r.json.erro) || 'http ' + r.status})` : 'Sem conexão com o chat agora');
+  const pvPode = () => CH.pronto && versaoMin(CH.versao, '1.2.0');
+  async function pvConta() {
+    if (!pvPode()) return;
+    const r = await pvPedir('GET', '/app-chat/conta');
+    if (r.status !== 200 || !r.json) return;
+    const antes = PV.conta;
+    PV.conta = r.json.conta && typeof r.json.conta.nick === 'string' ? { nick: r.json.conta.nick } : null;
+    if (PV.conta) { PV.codigo = null; if (!antes) await pvGrupos(); }
+    renderChat();
+  }
+  async function pvGrupos() {
+    if (!PV.conta) return;
+    const r = await pvPedir('GET', '/app-chat/grupos');
+    if (r.status === 401) { PV.conta = null; PV.grupos = []; PV.aba = 0; renderChat(); return; }
+    if (r.status !== 200 || !r.json || !Array.isArray(r.json.grupos)) return;
+    PV.grupos = r.json.grupos.filter((g) => g && Number.isInteger(g.id) && typeof g.nome === 'string').map((g) => ({
+      id: g.id, nome: g.nome, dono: !!g.dono, membros: (Array.isArray(g.membros) ? g.membros : []).map(String).slice(0, 30),
+      voz: g.voz && typeof g.voz.link === 'string' && /^https:\/\/discord\.com\/channels\/\d+\/\d+$/.test(g.voz.link) ? { link: g.voz.link, total: Number(g.voz.total) || 0 } : null,
+      ultima: g.ultima && Number.isInteger(g.ultima.id) ? { id: g.ultima.id, nick: String(g.ultima.nick || '') } : null,
+    }));
+    if (PV.aba && !PV.grupos.some((g) => g.id === PV.aba)) PV.aba = 0;
+    renderChat();
+  }
+  async function pvMensagens(gid) {
+    const lista = PV.msgs[gid] || (PV.msgs[gid] = []);
+    const desde = lista.length ? lista[lista.length - 1].id : 0;
+    const r = await pvPedir('GET', `/app-chat/grupos/${gid}/mensagens?desde=${desde}`);
+    if (r.status === 404) { await pvGrupos(); return; }
+    if (r.status !== 200 || !r.json || !Array.isArray(r.json.mensagens)) return;
+    const ids = new Set(lista.map((m) => m.id));
+    let mudou = false;
+    for (const m of r.json.mensagens) {
+      if (!m || !Number.isInteger(m.id) || typeof m.nick !== 'string' || typeof m.texto !== 'string' || ids.has(m.id)) continue;
+      lista.push({ id: m.id, nick: m.nick, texto: m.texto, em: Number(m.em) || 0 });
+      mudou = true;
+    }
+    if (!mudou) return;
+    lista.sort((a, b) => a.id - b.id);
+    if (lista.length > 150) lista.splice(0, lista.length - 150);
+    if (CH.aberto && PV.aba === gid) pvLido(gid);
+    renderChat();
+  }
+  function pvLido(gid) {
+    const g = PV.grupos.find((x) => x.id === gid);
+    const lista = PV.msgs[gid] || [];
+    const ultimo = Math.max(g && g.ultima ? g.ultima.id : 0, lista.length ? lista[lista.length - 1].id : 0);
+    if (ultimo > (PV.lido[gid] || 0)) { PV.lido[gid] = ultimo; store.set(PV_LIDO_KEY, JSON.stringify(PV.lido)); }
+  }
+  function pvNovas(gid) {
+    const eu = ((S.me && S.me.name) || '').toLowerCase();
+    let n = 0;
+    for (const g of PV.grupos) {
+      if (gid !== undefined && g.id !== gid) continue;
+      if (CH.aberto && PV.aba === g.id) continue;
+      const lido = PV.lido[g.id] || 0;
+      const msgs = (PV.msgs[g.id] || []).filter((m) => m.id > lido && m.nick.toLowerCase() !== eu).length;
+      n += msgs || (g.ultima && g.ultima.id > lido && g.ultima.nick.toLowerCase() !== eu ? 1 : 0);
+    }
+    return n;
+  }
+  async function pvEnviar(gid, texto) {
+    const r = await pvPedir('POST', `/app-chat/grupos/${gid}/enviar`, { texto });
+    if (r.status === 200) { await pvMensagens(gid); return null; }
+    return pvErro(r);
+  }
+  async function pvCodigo() {
+    const nick = S.me && S.me.name;
+    if (!nick) return CHAT_ERROS.nick;
+    const r = await pvPedir('POST', '/app-chat/conta/codigo', { nick });
+    if (r.status !== 200 || !r.json || typeof r.json.codigo !== 'string') return pvErro(r);
+    PV.codigo = { codigo: r.json.codigo.replace(/[^A-Z0-9]/g, '').slice(0, 6), expira: Number(r.json.expira) || 0 };
+    renderChat();
+    return null;
+  }
+  async function pvCriar(nome) {
+    const r = await pvPedir('POST', '/app-chat/grupos', { nome });
+    if (r.status !== 200 || !r.json || !Number.isInteger(r.json.grupo)) return pvErro(r);
+    PV.form = '';
+    await pvGrupos();
+    PV.aba = r.json.grupo;
+    renderChat();
+    return null;
+  }
+  async function pvConvidar(gid, nick) {
+    const r = await pvPedir('POST', `/app-chat/grupos/${gid}/convidar`, { nick });
+    if (r.status !== 200) return pvErro(r);
+    PV.form = '';
+    await pvGrupos();
+    return null;
+  }
+  async function pvSair(gid) {
+    const r = await pvPedir('POST', `/app-chat/grupos/${gid}/sair`);
+    if (r.status !== 200) return pvErro(r);
+    delete PV.msgs[gid];
+    PV.aba = 0;
+    await pvGrupos();
+    return null;
+  }
+  // Com a janela aberta: as mensagens do chat aberto de 3 em 3 s e a lista (com a voz) de 20 em 20 s. Fechada: a lista de 45 em 45 s.
+  async function pvCiclo() {
+    clearTimeout(PV.timer);
+    if (PV.rodando) return; // o que está rodando agenda o próximo
+    PV.rodando = true;
+    try {
+      if (pvPode()) {
+        if (PV.conta === undefined || (PV.conta === null && (CH.aberto || PV.codigo))) await pvConta();
+        else if (PV.conta) {
+          PV.tick++;
+          if (!CH.aberto || PV.tick % 7 === 1) await pvGrupos();
+          if (CH.aberto && PV.aba) await pvMensagens(PV.aba);
+        }
+      }
+    } finally {
+      PV.rodando = false;
+      PV.timer = setTimeout(pvCiclo, CH.aberto ? 3000 : 45000);
+    }
+  }
+  function pvAba(gid) {
+    PV.aba = PV.grupos.some((g) => g.id === gid) ? gid : 0;
+    PV.form = '';
+    if (PV.aba) { pvLido(PV.aba); pvMensagens(PV.aba); }
+    renderChat();
+  }
+  function renderChatPriv() {
+    const abas = ui.root.querySelector('.chattabs');
+    const pv = ui.root.querySelector('.chatpv');
+    const inp = ui.root.querySelector('[data-o="chatTexto"]');
+    const info = ui.root.querySelector('.chatinfo');
+    const g = PV.aba ? PV.grupos.find((x) => x.id === PV.aba) : null;
+    const tab = (id, rot, extra = '') => `<button class="chtab${PV.aba === id && PV.form !== 'novo' ? ' on' : ''}" data-a="chatAba" data-g="${id}">${rot}${extra}</button>`;
+    const nn = (gid) => { const n = pvNovas(gid); return n ? ` <span class="chtn">${n > 9 ? '9+' : n}</span>` : ''; };
+    const ht = tab(0, '🌐 Geral') + PV.grupos.map((x) => tab(x.id, `🔒 ${esc(x.nome)}`, nn(x.id))).join('') +
+      `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um chat privado">＋ Novo</button>`;
+    abas.hidden = !CH.pronto;
+    if (abas.__h !== ht) { abas.__h = ht; abas.innerHTML = ht; }
+
+    let hp = '';
+    if (!CH.pronto) hp = '';
+    else if (PV.form === 'novo' || g) {
+      if (!pvPode()) {
+        hp = `<div class="pvbox">Para os chats privados, atualize o <b>ajudante do chat</b> (versão 1.2.0 ou mais nova): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">atualizar o ajudante</a> e recarregue o hotel.</div>`;
+      } else if (PV.conta === null) {
+        hp = PV.codigo
+          ? `<div class="pvbox"><b>Ligue o app ao seu Discord:</b> no servidor do Discord, mande<div class="pvcod">/vincular ${esc(PV.codigo.codigo)}</div>` +
+            `O código vale 15 minutos. Assim que mandar, os chats privados aparecem aqui. <button data-a="chatJaMandei">Já mandei</button></div>`
+          : `<div class="pvbox">🔒 Chats privados: só quem você convidar vê, e cada chat tem um <b>canal de voz privado</b> no Discord.<br>` +
+            `Primeiro ligue o app à sua conta do Discord (uma vez só). <button class="primary" data-a="chatCodigo">Gerar código</button></div>`;
+      } else if (PV.conta === undefined) {
+        hp = '<div class="pvbox">Conferindo a sua conta…</div>';
+      } else if (PV.form === 'novo') {
+        hp = `<div class="pvbox"><b>Novo chat privado</b><div class="pvrow"><input data-o="chatNome" maxlength="40" placeholder="Nome do chat (ex.: Amigas)" autocomplete="off">` +
+          `<button class="primary" data-a="chatCriar">Criar</button></div>Depois você convida pelo nick do jogo (a pessoa também precisa ter ligado o app ao Discord).</div>`;
+      } else if (g) {
+        const voz = g.voz
+          ? `<div class="pvvoz"><span>🎙 Voz privada: ${g.voz.total ? `<b>${g.voz.total}</b> ${g.voz.total === 1 ? 'pessoa' : 'pessoas'} agora` : 'ninguém agora'}</span>` +
+            `<a class="vzbtn" href="${esc(g.voz.link)}" target="_blank" rel="noopener noreferrer">🎙 Entrar na voz</a></div>`
+          : '<div class="pvvoz sem">🎙 Este chat está sem canal de voz (escolha a categoria no painel do bot).</div>';
+        hp = `<div class="pvbox"><div class="pvmem">👥 ${g.membros.map(esc).join(', ')}</div>${voz}` +
+          (PV.form === 'convidar'
+            ? `<div class="pvrow"><input data-o="chatConvite" maxlength="40" placeholder="Nick do jogo" autocomplete="off"><button class="primary" data-a="chatConvidar">Chamar</button><button data-a="chatCancelar">✕</button></div>`
+            : `<div class="pvrow"><button data-a="chatConvidarAbrir">➕ Convidar</button><button data-a="chatSair">${g.dono ? '🗑 Apagar chat' : '🚪 Sair'}</button></div>`) + '</div>';
+      }
+    }
+    pv.hidden = !hp;
+    if (pv.__h !== hp) {
+      pv.__h = hp; pv.innerHTML = hp;
+      const campo = pv.querySelector('input');
+      if (campo) {
+        campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); action(campo.dataset.o === 'chatNome' ? 'chatCriar' : 'chatConvidar'); } });
+        setTimeout(() => campo.focus(), 30);
+      }
+    }
+    const naGeral = !PV.aba && PV.form !== 'novo';
+    ui.root.querySelector('.chatvoz').hidden = !naGeral || !CH.voz;
+    const podeEscrever = naGeral || !!(g && PV.conta);
+    ui.root.querySelector('.chatin').hidden = !podeEscrever;
+    ui.root.querySelector('.chatmsgs').hidden = !naGeral && !(g && PV.conta);
+    inp.placeholder = g ? `Escreva para ${g.nome}…` : 'Escreva para quem tem o app…';
+    info.hidden = !naGeral && !g;
+    info.textContent = g ? `🔒 Só as pessoas deste chat veem. Não vai para o Discord.` : 'Só quem tem o Script do VINIPETTER vê e fala aqui. As mensagens também vão para o Discord.';
+    return g;
+  }
   function renderChat() {
     if (!ui || !ui.fabchat) return;
     const novas = chatNovas();
@@ -10423,9 +10702,9 @@
     if (ui.chatpanel.hidden) return;
     ui.root.querySelector('.chatsem').hidden = CH.pronto;
     ui.root.querySelector('.chatoff').hidden = !CH.pronto || CH.ok;
+    const g = renderChatPriv();
     const vz = ui.root.querySelector('.chatvoz');
     const v = CH.voz;
-    vz.hidden = !v;
     if (v) {
       const quem = v.total
         ? `<b>${v.total}</b> ${v.total === 1 ? 'pessoa agora' : 'pessoas agora'}: ${esc(v.nomes.join(', '))}${v.total > v.nomes.length ? '…' : ''}`
@@ -10437,10 +10716,13 @@
     const box = ui.root.querySelector('.chatmsgs');
     const noFim = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const eu = ((S.me && S.me.name) || '').toLowerCase();
-    box.innerHTML = CH.msgs.length
-      ? CH.msgs.map((m) => `<div class="chm${m.nick.toLowerCase() === eu ? ' eu' : ''}"><span class="cht">${m.em ? new Date(m.em).toTimeString().slice(0, 5) : ''}</span> ` +
+    const msgs = g ? (PV.msgs[g.id] || []) : CH.msgs;
+    if (g) pvLido(g.id);
+    box.innerHTML = msgs.length
+      ? msgs.map((m) => `<div class="chm${m.nick.toLowerCase() === eu ? ' eu' : ''}"><span class="cht">${m.em ? new Date(m.em).toTimeString().slice(0, 5) : ''}</span> ` +
         `<b>${esc(m.nick)}</b> ${esc(m.texto)}</div>`).join('')
-      : `<div class="chvazio">${CH.pronto ? 'Ninguém falou ainda. Diga oi!' : ''}</div>`;
+      : `<div class="chvazio">${CH.pronto ? (g ? 'Chat novo. Convide alguém e diga oi!' : 'Ninguém falou ainda. Diga oi!') : ''}</div>`;
+    if (box.__aba !== PV.aba) { box.__aba = PV.aba; box.scrollTop = box.scrollHeight; }
     if (noFim) box.scrollTop = box.scrollHeight;
   }
 
