@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.68
+// @version      3.0.69
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.68';
+  const VERSION = '3.0.69';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -7623,6 +7623,7 @@
       chatModo(!ui.chatpanel.hidden);
       if (!ui.chatpanel.hidden) {
         root.appendChild(ui.chatpanel); // fica por cima das outras janelas
+        chatSegue(); // abre logo acima do chat do jogo
         chatOla();
         setTimeout(() => $('[data-o="chatTexto"]').focus(), 30);
       }
@@ -7859,6 +7860,7 @@
     makeDraggable(ui.fabrr, ui.fabrr, 'b-raros', true);
     makeDraggable(ui.fabw, ui.fabw, 'b-wired', true);
     makeDraggable(ui.fabchat, ui.fabchat, 'b-chat', true);
+    setTimeout(chatSegue, 400); // 💬 gruda do lado do chat do jogo
     // 🖱 Autoclick: janela própria
     makeDraggable(ui.acpanel, $('.achead'), 'autoclick');
     makeDraggable(ui.fabac, ui.fabac, 'b-autoclick', true);
@@ -7916,6 +7918,9 @@
   // clique duplo no cabeçalho volta a janela para o lugar de antes.
   const POS_KEY = 'copiadorDeQuarto.posicoes.v1';
   const POS = store.get(POS_KEY) || {};
+  // 3.0.69: o 💬 Chat passou a grudar do lado do chat do jogo; esquece uma vez o lugar antigo dele
+  if (POS['b-chat'] && !store.get('copiadorDeQuarto.chatColado.v1')) { delete POS['b-chat']; store.set(POS_KEY, POS); }
+  store.set('copiadorDeQuarto.chatColado.v1', true);
   const arrastaveis = [];
   function poeEm(el, l, t, botao) {
     const r = el.getBoundingClientRect();
@@ -11096,7 +11101,7 @@
     const ult = [...CH.msgs].reverse().find((m) => m.id > CH.lido && m.nick.toLowerCase() !== eu);
     const g = PV.grupos.find((x) => pvNovas(x.id) > 0 && x.ultima);
     const quem = ult ? ult.nick : g ? `${g.ultima.nick} no 🔒 ${g.nome}` : 'alguém';
-    toast(`💬 Mensagem nova de ${quem} no Chat do app`);
+    void quem; // sem aviso no meio da tela: só o som e o botão 💬 piscando
     chatDing();
   }
   function renderChat() {
@@ -11596,6 +11601,40 @@
     renderIa();
   }
   // A barra fica colada do lado direito do chat do jogo (ou em cima dele, se não couber), até a pessoa arrastar.
+  // 💬 O botão do Chat do app fica grudado do lado direito do chat do jogo (até a pessoa arrastar),
+  // e a janela abre logo acima do chat do jogo.
+  let chatSegueT = null;
+  function chatSegue() {
+    clearTimeout(chatSegueT);
+    chatSegueT = setTimeout(chatSegue, 700);
+    if (typeof document === 'undefined') return;
+    const chat = document.querySelector('.chatinput-container') || document.querySelector('.chat-input');
+    const r = chat && chat.getBoundingClientRect();
+    const visivel = !!(r && r.width > 0 && r.height > 0);
+    const b = ui && ui.fabchat;
+    if (!b || b.hidden) return;
+    if (b.dataset.movido || !visivel) {
+      if (b.dataset.colado) { delete b.dataset.colado; if (!b.dataset.movido) { b.style.left = ''; b.style.top = ''; b.style.right = ''; } }
+      return;
+    }
+    const br = b.getBoundingClientRect();
+    const w = br.width || 90, h = br.height || 32;
+    let l = r.right + 8, t = r.top + (r.height - h) / 2;
+    if (l + w > window.innerWidth - 8) { l = r.right - w; t = r.top - h - 8; }
+    b.dataset.colado = '1';
+    b.style.left = Math.round(l) + 'px';
+    b.style.top = Math.round(t) + 'px';
+    b.style.right = 'auto';
+    b.style.bottom = 'auto';
+    const p = ui.chatpanel;
+    if (p && !p.hidden && !p.dataset.movido) {
+      const pw = Math.min(600, window.innerWidth - 24);
+      p.style.left = Math.round(Math.max(12, Math.min(window.innerWidth - pw - 12, l + w - pw))) + 'px';
+      p.style.right = 'auto';
+      p.style.top = 'auto';
+      p.style.bottom = Math.round(Math.max(12, window.innerHeight - Math.min(t, r.top) + 10)) + 'px';
+    }
+  }
   function iaSegue() {
     clearTimeout(IA.segueT);
     IA.segueT = setTimeout(iaSegue, 700);
@@ -12793,7 +12832,7 @@
     // botões empilhados de baixo para cima, só os que aparecem (quem foi arrastado fica onde a pessoa pôs)
     let alto = 96;
     for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac]) {
-      if (b.hidden) continue;
+      if (b.hidden || b.dataset.colado) continue;
       if (!b.dataset.movido) b.style.bottom = alto + 'px';
       alto += 38;
     }
