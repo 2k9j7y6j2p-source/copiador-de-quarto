@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         Script do VINIPETTER – Chat
 // @namespace    copiador-de-quarto
-// @version      1.1.0
+// @version      1.2.0
 // @description  Ajudante do chat do Script do VINIPETTER: leva as mensagens entre quem tem o script, passando pelo bot do Discord.
 // @match        *://*.habblet.city/*
 // @match        *://habblet.city/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
 // @connect      cobritabot.shardweb.app
 // @sandbox      DOM
 // @inject-into  content
@@ -16,12 +18,14 @@
 
 // O hotel não deixa o Script do VINIPETTER falar com sites de fora. Este ajudante roda separado da página e é o único
 // que fala com o bot (cobritabot.shardweb.app): busca as mensagens novas, manda as suas e vê o canal de voz do Discord. Os dois scripts conversam por
-// eventos no document (vinichat:…), sempre com texto JSON. Não guarda nada e não lê nada do jogo.
+// eventos no document (vinichat:…), sempre com texto JSON. Não lê nada do jogo.
+// Chats privados: o ajudante guarda uma chave secreta só dele (o jogo nunca vê) e manda no cabeçalho x-app-token.
+// A pessoa liga essa chave à conta do Discord com /vincular CÓDIGO, e o bot sabe quem é.
 
 (function () {
   'use strict';
   const BASE = 'https://cobritabot.shardweb.app';
-  const VERSAO = '1.1.0';
+  const VERSAO = '1.2.0';
   let desde = 0;       // id da última mensagem recebida
   let aberto = false;  // janela do chat aberta: busca mais rápido
   let timer = null;
@@ -32,13 +36,26 @@
   const avisar = (nome, dados) => document.dispatchEvent(new CustomEvent(nome, { detail: JSON.stringify(dados) }));
   const ler = (e) => { try { return JSON.parse(e.detail); } catch (_) { return null; } };
 
-  function pedir(method, path, body) {
+  function chave() {
+    let k = GM_getValue('chave', '');
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(k)) {
+      const b = new Uint8Array(32);
+      crypto.getRandomValues(b);
+      k = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+      GM_setValue('chave', k);
+    }
+    return k;
+  }
+
+  function pedir(method, path, body, privado) {
     return new Promise((resolve) => {
+      const headers = body ? { 'Content-Type': 'application/json' } : {};
+      if (privado) headers['X-App-Token'] = chave();
       GM_xmlhttpRequest({
         method,
         url: BASE + path,
         timeout: 15000,
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers,
         data: body ? JSON.stringify(body) : undefined,
         onload: (r) => {
           let json = null;
@@ -104,6 +121,15 @@
     const erro = r.status === 200 ? null : (r.json && r.json.erro) || (r.status ? `http ${r.status}` : 'sem conexão');
     avisar('vinichat:resposta', { id: d.id, ok: r.status === 200, erro });
     if (r.status === 200) buscar();
+  });
+
+  // Chats privados: o jogo pede, o ajudante põe a chave e leva ao bot. Só os caminhos dos chats privados.
+  const PRIV = /^\/app-chat\/(conta(\/codigo)?|grupos(\/\d{1,9}\/(convidar|sair|enviar|mensagens(\?desde=\d{1,12})?))?)$/;
+  document.addEventListener('vinichat:priv', async (e) => {
+    const d = ler(e);
+    if (!d || typeof d.id !== 'string' || typeof d.path !== 'string' || !PRIV.test(d.path) || !['GET', 'POST'].includes(d.method)) return;
+    const r = await pedir(d.method, d.path, d.method === 'POST' ? (d.body && typeof d.body === 'object' ? d.body : {}) : undefined, true);
+    avisar('vinichat:priv-resposta', { id: d.id, status: r.status, json: r.json });
   });
 
   avisar('vinichat:pronto', { versao: VERSAO });
