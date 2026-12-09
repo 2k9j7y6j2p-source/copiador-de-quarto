@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.67
+// @version      3.0.68
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.67';
+  const VERSION = '3.0.68';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -7063,7 +7063,7 @@
     .panel.chatpanel .chatvoz .vzbtn, .panel.chatpanel .pvvoz .vzbtn, .panel.chatpanel .pvbox button.vzbtn { background: #23a55a; border-color: #1a7f45; }
     .panel.chatpanel .pvbox { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); color: var(--dc-tx); }
     .panel.chatpanel .pvbox a, .panel.chatpanel .pvbox button.pvlink { color: var(--dc-gold); }
-    .panel.chatpanel .pvbox a.vzbtn, .panel.chatpanel .chatvoz a.vzbtn { color: #fff; }
+    .panel.chatpanel .pvbox a.vzbtn, .panel.chatpanel .chatvoz a.vzbtn, .panel.chatpanel .chatvoz button.vzbtn, .panel.chatpanel .pvvoz button.vzbtn { color: #fff; font-weight: 700; cursor: pointer; }
     .panel.chatpanel .pvbox button { border: 0; border-radius: 4px; background: #4e5058; color: #fff; box-shadow: none; text-shadow: none; }
     .panel.chatpanel .pvbox button:hover { background: #6d6f78; }
     .panel.chatpanel .pvbox button.primary { background: var(--dc-blu); color: var(--dc-blu-tx); font-weight: 800; }
@@ -7548,7 +7548,7 @@
                 <li><b>Instale o ajudante do chat</b> no Tampermonkey e recarregue o hotel (F5): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">instalar o ajudante</a>.</li>
                 <li>Clique em <b>Entrar no chat do app</b> (aqui embaixo, à esquerda). Abre o nosso Discord: entre no servidor.</li>
                 <li>No Discord, mande <code>/meunick SeuNick</code> com o seu nick do Habblet. O bot coloca o seu nick e libera o cargo de membro.</li>
-                <li>Pronto! Fale no <b># geral</b> aqui no jogo, crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b> pelo Discord.</li>
+                <li>Pronto! Fale no <b># geral</b> aqui no jogo, crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b>: abre uma janelinha que só pede o microfone, sem Discord.</li>
               </ol>
               <p class="dcgn">🔒 O que se escreve aqui fica no app: os membros do Discord não leem. Os chats privados só os convidados veem.</p>
               <a class="dcjoin big" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer">Entrar no chat do app</a>
@@ -8147,6 +8147,7 @@
       renderChat();
       return;
     }
+    if (a === 'chatVoz') { chatVozAbrir(el.dataset.sala || 'geral'); return; }
     if (a === 'chatGuia') { PV.form = PV.form === 'guia' ? '' : 'guia'; renderChat(); return; }
     if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
     if (a === 'chatCancelar') { if (PV.form === 'novo') PV.sel.clear(); PV.form = PV.form === 'discord' && !PV.aba ? 'novo' : ''; renderChat(); return; }
@@ -10653,7 +10654,7 @@
       const d = ler(e);
       if (!d || !d.ok) return;
       const v = d.voz;
-      CH.voz = v && typeof v.link === 'string' && /^https:\/\/(discord\.gg|discord\.com)\//.test(v.link)
+      CH.voz = v && typeof v.link === 'string' && /^https:\/\/(discord\.gg\/|discord\.com\/|chatdoscrip\.shardweb\.app\/voz$)/.test(v.link)
         ? { canal: String(v.canal || ''), link: v.link, total: Number(v.total) || 0, nomes: (Array.isArray(v.nomes) ? v.nomes : []).map(String).slice(0, 12) }
         : null;
       renderChat();
@@ -10813,6 +10814,7 @@
       id: g.id, nome: g.nome, dono: !!g.dono, membros: (Array.isArray(g.membros) ? g.membros : []).map(String).slice(0, 30),
       voz: g.voz && typeof g.voz.link === 'string' && /^https:\/\/discord\.com\/channels\/\d+\/\d+$/.test(g.voz.link) ? { link: g.voz.link, total: Number(g.voz.total) || 0 } : null,
       ultima: g.ultima && Number.isInteger(g.ultima.id) ? { id: g.ultima.id, nick: String(g.ultima.nick || '') } : null,
+      vozApp: g.vozApp && Number.isInteger(g.vozApp.total) ? { total: g.vozApp.total, nomes: (Array.isArray(g.vozApp.nomes) ? g.vozApp.nomes : []).map(String).slice(0, 12) } : null,
     }));
     if (PV.aba && !PV.grupos.some((g) => g.id === PV.aba)) PV.aba = 0;
     renderChat();
@@ -10920,6 +10922,23 @@
     if (PV.aba) { pvLido(PV.aba); pvMensagens(PV.aba); }
     renderChat();
   }
+  // 🎙 Voz própria (sem Discord): o hotel bloqueia o microfone, então a voz abre numa janelinha do site do bot,
+  // que pede só o microfone. O ajudante pega um ingresso de uso único com o nick do jogo.
+  const CHAT_VOZ = 'https://chatdoscrip.shardweb.app/voz';
+  async function chatVozAbrir(sala) {
+    if (!/^(geral|g\d{1,9})$/.test(sala)) return;
+    if (!CH.pronto || !versaoMin(CH.versao, '1.5.0')) {
+      toast('Para a voz, atualize o ajudante do chat (1.5.0) no Tampermonkey e dê F5 no hotel', true, 7000);
+      return;
+    }
+    if (!PV.conta) { await pvConta(); if (!PV.conta) { toast('Entre no hotel com o seu nick para usar a voz', true); return; } }
+    toast('🎙 Abrindo a voz…');
+    const r = await pvPedir('POST', '/app-chat/voz/ticket', { sala }, 8000);
+    const t = r.status === 200 && r.json && typeof r.json.ticket === 'string' && /^[0-9a-f]{20,80}$/.test(r.json.ticket) ? r.json.ticket : null;
+    if (!t) { toast(r.status === 404 ? 'Você não está nesse canal' : 'Não consegui abrir a voz agora. Tente de novo.', true); return; }
+    const w = W.open(`${CHAT_VOZ}#t=${t}`, 'vozdochat', 'width=440,height=640');
+    if (!w) toast('O navegador bloqueou a janelinha da voz: permita pop-ups do habblet.city (ícone na barra de endereço) e clique de novo', true, 8000);
+  }
   // ❔ Como funciona: aparece sozinho enquanto o ajudante do chat não está instalado.
   function chatGuia() { return PV.form === 'guia' || !CH.pronto; }
   const DC_CORES = ['#f23f43', '#f0b232', '#23a55a', '#5865f2', '#eb459e', '#00a8fc', '#9b59b6', '#e67e22'];
@@ -10940,7 +10959,7 @@
     const tab = (id, ico, rot, extra = '') => `<button class="chtab${PV.aba === id && !PV.form && !guia ? ' on' : ''}" data-a="chatAba" data-g="${id}"><span class="dchash">${ico}</span>${rot}${extra}</button>`;
     const nn = (gid) => { const n = pvNovas(gid); return n ? ` <span class="chtn">${n > 9 ? '9+' : n}</span>` : ''; };
     const vz = CH.voz
-      ? `<div class="dccat">Canais de voz</div><a class="chtab" href="${esc(CH.voz.link)}" target="_blank" rel="noopener noreferrer" title="Entrar na voz pelo Discord"><span class="dchash">🔊</span>voz-do-app${CH.voz.total ? ` <span class="dcvn">${CH.voz.total}</span>` : ''}</a>`
+      ? `<div class="dccat">Canais de voz</div><button class="chtab" data-a="chatVoz" data-sala="geral" title="Abre a janelinha de voz (pede só o microfone)"><span class="dchash">🔊</span>voz-geral${CH.voz.total ? ` <span class="dcvn">${CH.voz.total}</span>` : ''}</button>`
       : '';
     const ht = '<div class="dccat">Canais de texto</div>' + tab(0, '#', 'geral') +
       `<div class="dccat">Canais privados</div>` + PV.grupos.map((x) => tab(x.id, '🔒', esc(x.nome), nn(x.id))).join('') +
@@ -10986,12 +11005,9 @@
           `<div class="pvres"></div><div class="pvrow"><button class="primary pvcriar" data-a="chatCriar">Criar canal</button><button data-a="chatCancelar">Cancelar</button></div>` +
           `<div class="pvconta">Você: <b>${esc(PV.conta.nick)}</b> · 🎙 Discord: ${PV.conta.discord ? `<b>${esc(PV.conta.discord)}</b>` : 'não escolhido'} · <button class="pvlink" data-a="chatDiscordAbrir">${PV.conta.discord ? 'trocar' : 'escolher meu nome do Discord'}</button></div>` + '</div>';
       } else if (g) {
-        const voz = g.voz
-          ? `<div class="pvvoz"><span>🎙 Voz privada: ${g.voz.total ? `<b>${g.voz.total}</b> ${g.voz.total === 1 ? 'pessoa' : 'pessoas'} agora` : 'ninguém agora'}</span>` +
-            (PV.conta.discord
-              ? `<a class="vzbtn" href="${esc(g.voz.link)}" target="_blank" rel="noopener noreferrer">🎙 Entrar na voz</a></div>`
-              : `<button class="vzbtn" data-a="chatDiscordAbrir">🎙 Escolher meu Discord</button></div>`)
-          : '<div class="pvvoz sem">🎙 Este chat está sem canal de voz (escolha a categoria no painel do bot).</div>';
+        const va = g.vozApp || { total: 0, nomes: [] };
+        const voz = `<div class="pvvoz"><span>🎙 Voz do canal: ${va.total ? `<b>${va.total}</b> agora (${esc(va.nomes.join(', '))})` : 'ninguém agora'}</span>` +
+          `<button class="vzbtn" data-a="chatVoz" data-sala="g${g.id}">🎙 Entrar na voz</button></div>`;
         hp = `<div class="pvbox"><div class="pvmem">👥 ${g.membros.map(esc).join(', ')}</div>${voz}` +
           (PV.form === 'convidar'
             ? `<div class="pvrow"><input data-o="chatConvite" maxlength="40" placeholder="Buscar pelo nick de quem usa o app" autocomplete="off"><button data-a="chatCancelar">✕</button></div><div class="pvres"></div>`
@@ -11109,8 +11125,8 @@
       const quem = v.total
         ? `<b>${v.total}</b> ${v.total === 1 ? 'pessoa agora' : 'pessoas agora'}: ${esc(v.nomes.join(', '))}${v.total > v.nomes.length ? '…' : ''}`
         : 'ninguém agora: seja a primeira pessoa!';
-      const h = `<span class="vzt">🎙 Chat de voz no Discord</span><span class="vzq">${quem}</span>` +
-        `<a class="vzbtn" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">🎙 Entrar no chat de voz</a>`;
+      const h = `<span class="vzt">🎙 Voz do app</span><span class="vzq">${quem}</span>` +
+        `<button class="vzbtn" data-a="chatVoz" data-sala="geral">🎙 Entrar na voz</button>`;
       if (vz.__h !== h) { vz.__h = h; vz.innerHTML = h; }
     }
     const box = ui.root.querySelector('.chatmsgs');
