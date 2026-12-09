@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.66
+// @version      3.0.67
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.66';
+  const VERSION = '3.0.67';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6912,6 +6912,11 @@
       display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e2382b; color: #fff;
       font-size: 11px; line-height: 18px; text-align: center; text-shadow: none; box-shadow: 0 0 0 2px #fff;
     }
+    .fab.fabchat.pisca { animation: chPisca 1s ease-in-out infinite; }
+    @keyframes chPisca {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 180, 0, 0); filter: none; }
+      50% { box-shadow: 0 0 0 4px rgba(245, 180, 0, .85), 0 0 18px rgba(245, 180, 0, .9); filter: brightness(1.25); }
+    }
     .panel.chatpanel { top: auto; bottom: 140px; right: clamp(12px, calc(100vw - 612px), 190px); width: min(600px, calc(100vw - 24px)); height: min(470px, calc(100vh - 160px)); }
     .chatsem, .chatoff { margin: 8px 10px 0; padding: 8px 10px; border-radius: 6px; line-height: 1.5; }
     .chatsem { background: #fff4c4; border: 1px solid #d9b13b; }
@@ -6971,20 +6976,21 @@
 
     /* 💬 chat do app com a cara do Discord */
     .panel.chatpanel {
-      --dc-bg: #313338; --dc-side: #2b2d31; --dc-dark: #1e1f22; --dc-tx: #dbdee1; --dc-mute: #949ba4; --dc-hov: #35373c; --dc-sel: #404249;
-      --dc-blu: #5865f2; --dc-line: #3f4147;
-      overflow: hidden; background: var(--dc-bg); color: var(--dc-tx); border: 1px solid #111214; border-radius: 8px;
-      font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 13px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+      --dc-bg: #1c1f2e; --dc-side: #161927; --dc-dark: #11131d; --dc-tx: #e4e6ef; --dc-mute: #8d93ab; --dc-hov: #252a3d; --dc-sel: #30365a;
+      --dc-blu: #f5b400; --dc-blu-tx: #231a00; --dc-line: #343a55; --dc-gold: #f5c542;
+      overflow: hidden; background: var(--dc-bg); color: var(--dc-tx); border: 1px solid #3b4163; border-radius: 14px;
+      font-family: Ubuntu, "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .55), 0 0 0 1px rgba(245, 180, 0, .12);
     }
-    .panel.chatpanel header { background: var(--dc-dark); border-bottom: 1px solid #111214; border-radius: 0; box-shadow: none; padding: 6px 10px; }
-    .panel.chatpanel header .hd { color: var(--dc-mute); font-size: 12px; text-shadow: none; }
+    .panel.chatpanel header { background: linear-gradient(90deg, #2a2f4a, #1c1f2e 70%); border-bottom: 1px solid var(--dc-line); border-radius: 0; box-shadow: none; padding: 7px 12px; }
+    .panel.chatpanel header .hd { color: var(--dc-gold); font-size: 13px; text-shadow: none; }
+    .panel.chatpanel header .som { font-size: 14px; }
     .panel.chatpanel header .x { color: var(--dc-mute); background: none; border: 0; box-shadow: none; }
     .panel.chatpanel header .x:hover { color: #fff; }
     .dcwrap { flex: 1; min-height: 0; display: flex; }
     .dcside { width: 172px; flex: none; display: flex; flex-direction: column; background: var(--dc-side); }
     .dcsrv {
-      padding: 10px 12px; font-weight: 700; color: #f2f3f5; border-bottom: 1px solid #1f2023; box-shadow: 0 1px 0 rgba(0, 0, 0, .2);
+      padding: 10px 12px; font-weight: 800; color: var(--dc-gold); border-bottom: 1px solid var(--dc-line); letter-spacing: .02em;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .dcscroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 8px; }
@@ -6996,24 +7002,26 @@
       cursor: pointer; box-shadow: none; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .panel.chatpanel .chtab:hover { background: var(--dc-hov); color: var(--dc-tx); }
-    .panel.chatpanel .chtab.on { background: var(--dc-sel); color: #fff; }
-    .panel.chatpanel .chtab.nv { color: var(--dc-mute); }
-    .dchash { flex: none; width: 16px; text-align: center; color: #80848e; font-weight: 400; font-size: 15px; line-height: 1; }
+    .panel.chatpanel .chtab.on { background: var(--dc-sel); color: #fff; box-shadow: inset 3px 0 0 var(--dc-gold); }
+    .panel.chatpanel .chtab.nv { margin-top: 4px; border: 1px dashed #4a5173; color: var(--dc-gold); justify-content: center; }
+    .panel.chatpanel .chtab.nv:hover { background: rgba(245, 180, 0, .1); }
+    .panel.chatpanel .chtab.dcsomb.mudo { color: #f28b82; }
+        .dchash { flex: none; width: 16px; text-align: center; color: #c9a227; font-weight: 400; font-size: 15px; line-height: 1; }
     .panel.chatpanel .chtn { margin-left: auto; background: #f23f43; box-shadow: none; }
     .dcvn { margin-left: auto; padding: 0 5px; border-radius: 8px; background: #23a55a; color: #fff; font-size: 10px; line-height: 15px; }
     .dcjoin {
-      display: block; margin: 6px 8px; padding: 8px 6px; border-radius: 4px; background: var(--dc-blu); color: #fff !important;
-      font-weight: 700; text-align: center; text-decoration: none; text-shadow: none;
+      display: block; margin: 6px 8px; padding: 8px 6px; border-radius: 10px; background: linear-gradient(#ffd24a, #f5b400); color: var(--dc-blu-tx) !important;
+      font-weight: 800; text-align: center; text-decoration: none; text-shadow: none; box-shadow: 0 2px 0 #b88300;
     }
-    .dcjoin:hover { background: #4752c4; }
+    .dcjoin:hover { background: linear-gradient(#ffdc6b, #ffc21a); }
     .dcjoin.big { display: inline-block; margin: 10px 0 0; padding: 9px 18px; }
-    .dcme { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 7px 8px; background: #232428; }
+    .dcme { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 7px 8px; background: var(--dc-dark); }
     .dcme:empty { display: none; }
     .dcmen { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
     .dcmen b { color: #f2f3f5; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dcmen span { color: var(--dc-mute); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dcav {
-      flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+      flex: none; width: 34px; height: 34px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
       color: #fff; font-weight: 700; font-size: 14px;
     }
     .dcme .dcav { width: 28px; height: 28px; font-size: 12px; }
@@ -7029,13 +7037,13 @@
     .dcguia p { margin: 6px 0; }
     .dcguia ol { margin: 8px 0; padding-left: 20px; }
     .dcguia li { margin: 6px 0; }
-    .dcguia a:not(.dcjoin) { color: #00a8fc; }
+    .dcguia a:not(.dcjoin) { color: var(--dc-gold); }
     .dcguia code { padding: 1px 5px; border-radius: 4px; background: var(--dc-dark); color: #f2f3f5; font-size: 12px; }
     .dcgn { color: var(--dc-mute); font-size: 12px; }
     .panel.chatpanel .chatmsgs { margin: 0; padding: 8px 4px 8px 0; background: none; border: 0; border-radius: 0; }
     .panel.chatpanel .dcm { display: flex; gap: 10px; padding: 3px 12px; margin-top: 10px; }
     .panel.chatpanel .dcm.cont { margin-top: 0; padding-top: 1px; padding-bottom: 1px; }
-    .panel.chatpanel .dcm:hover { background: #2e3035; }
+    .panel.chatpanel .dcm:hover { background: #21253a; }
     .panel.chatpanel .dcm .dcvz { height: 0; }
     .dcb { min-width: 0; flex: 1; }
     .dch { display: flex; align-items: baseline; gap: 6px; }
@@ -7043,10 +7051,10 @@
     .panel.chatpanel .dch .cht { color: var(--dc-mute); font-size: 10.5px; }
     .dct { color: var(--dc-tx); overflow-wrap: anywhere; white-space: pre-wrap; }
     .panel.chatpanel .chvazio { color: var(--dc-mute); }
-    .panel.chatpanel .chatin { margin: 0 12px 4px; padding: 0 0 0 12px; border-radius: 8px; background: #383a40; gap: 0; }
+    .panel.chatpanel .chatin { margin: 0 12px 4px; padding: 0 0 0 12px; border-radius: 12px; background: #262b40; border: 1px solid var(--dc-line); gap: 0; }
     .panel.chatpanel .chatin input { padding: 10px 0; border: 0; background: none; color: var(--dc-tx); outline: none; box-shadow: none; font: inherit; }
     .panel.chatpanel .chatin input::placeholder { color: #6d6f78; }
-    .panel.chatpanel .chatin button { margin: 4px; border: 0; border-radius: 6px; background: var(--dc-blu); color: #fff; box-shadow: none; text-shadow: none; }
+    .panel.chatpanel .chatin button { margin: 4px; border: 0; border-radius: 9px; background: var(--dc-blu); color: var(--dc-blu-tx); font-weight: 800; box-shadow: none; text-shadow: none; }
     .panel.chatpanel .chatinfo { padding: 0 12px 6px; color: var(--dc-mute); }
     .panel.chatpanel .chatoff, .panel.chatpanel .chatsem { background: #3b2a2b; border-color: #6b3b3d; color: #f8b4b6; }
     .panel.chatpanel .chatvoz { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); }
@@ -7054,11 +7062,16 @@
     .panel.chatpanel .chatvoz .vzq { color: var(--dc-mute); }
     .panel.chatpanel .chatvoz .vzbtn, .panel.chatpanel .pvvoz .vzbtn, .panel.chatpanel .pvbox button.vzbtn { background: #23a55a; border-color: #1a7f45; }
     .panel.chatpanel .pvbox { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); color: var(--dc-tx); }
-    .panel.chatpanel .pvbox a, .panel.chatpanel .pvbox button.pvlink { color: #00a8fc; }
+    .panel.chatpanel .pvbox a, .panel.chatpanel .pvbox button.pvlink { color: var(--dc-gold); }
     .panel.chatpanel .pvbox a.vzbtn, .panel.chatpanel .chatvoz a.vzbtn { color: #fff; }
     .panel.chatpanel .pvbox button { border: 0; border-radius: 4px; background: #4e5058; color: #fff; box-shadow: none; text-shadow: none; }
     .panel.chatpanel .pvbox button:hover { background: #6d6f78; }
-    .panel.chatpanel .pvbox button.primary { background: var(--dc-blu); }
+    .panel.chatpanel .pvbox button.primary { background: var(--dc-blu); color: var(--dc-blu-tx); font-weight: 800; }
+    .panel.chatpanel .pvbox .pvpick.on { background: #3a3220; color: var(--dc-gold); border: 1px solid #806418; }
+    .pvdica { color: var(--dc-mute); font-size: 11.5px; margin: 2px 0 6px; }
+    .pvlbl { margin-top: 8px; color: var(--dc-mute); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .pvsel { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px dashed var(--dc-line); }
+    .pvnovo .pvres { max-height: 120px; }
     .panel.chatpanel .pvbox input { background: var(--dc-dark); color: var(--dc-tx); border: 1px solid #111214; border-radius: 4px; }
     .panel.chatpanel .pvcod { background: var(--dc-dark); color: #f2f3f5; border-color: var(--dc-blu); }
     .panel.chatpanel .pvmem, .panel.chatpanel .pvconta, .panel.chatpanel .pvvazio, .panel.chatpanel .pvvoz.sem { color: var(--dc-mute); }
@@ -7512,7 +7525,7 @@
         </div>
       </div>
       <div class="panel chatpanel" hidden>
-        <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">💬 Chat do app</span><span class="sp"></span><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
+        <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">👑 Chat do app</span><span class="sp"></span><button class="x som" data-a="chatSom" title="Som das mensagens novas">🔔</button><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
         <div class="dcwrap">
           <nav class="dcside">
             <div class="dcsrv" title="Script do VINIPETTER">Script do VINIPETTER</div>
@@ -7520,6 +7533,8 @@
               <div class="chattabs" hidden></div>
               <div class="dccat">Ajuda</div>
               <button class="chtab dcguiab" data-a="chatGuia"><span class="dchash">#</span>como-funciona</button>
+              <div class="dccat">Avisos</div>
+              <button class="chtab dcsomb" data-a="chatSom" title="Liga ou desliga o som quando chega mensagem nova"></button>
             </div>
             <a class="dcjoin" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer" title="Abre o nosso servidor do Discord">Entrar no chat do app</a>
             <div class="dcme"></div>
@@ -8124,9 +8139,17 @@
     if (a === 'autoLimpar') { if (!AC.on) { AC.pontos = []; if (acMarcando()) AC.pick = false; acAviso('Pontos apagados.'); } return; }
     if (a === 'chatFechar') { ui.chatpanel.hidden = true; chatModo(false); renderChat(); return; }
     if (a === 'chatAba') { pvAba(Number(el.dataset.g) || 0); return; }
+    if (a === 'chatMarcar') { const n = el.dataset.n || ''; if (n) { if (PV.sel.has(n)) PV.sel.delete(n); else if (PV.sel.size < 20) PV.sel.add(n); } renderChat(); return; }
+    if (a === 'chatSom') {
+      store.set(CHAT_SOM_KEY, !chatSomLigado());
+      if (chatSomLigado()) { CH.dingEm = 0; chatDing(); }
+      toast(chatSomLigado() ? '🔔 Som das mensagens ligado' : '🔕 Som das mensagens desligado (o 💬 continua piscando)');
+      renderChat();
+      return;
+    }
     if (a === 'chatGuia') { PV.form = PV.form === 'guia' ? '' : 'guia'; renderChat(); return; }
     if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
-    if (a === 'chatCancelar') { PV.form = PV.form === 'discord' && !PV.aba ? 'novo' : ''; renderChat(); return; }
+    if (a === 'chatCancelar') { if (PV.form === 'novo') PV.sel.clear(); PV.form = PV.form === 'discord' && !PV.aba ? 'novo' : ''; renderChat(); return; }
     if (a === 'chatConvidarAbrir') { PV.form = 'convidar'; renderChat(); return; }
     if (a === 'chatDiscordAbrir') { PV.form = 'discord'; renderChat(); return; }
     if (a === 'chatConvidarNick' || a === 'chatDiscordEscolher') {
@@ -8185,7 +8208,19 @@
       PV.ocupado = true;
       try {
         if (a === 'chatCodigo') erro = await pvCodigo();
-        if (a === 'chatCriar') erro = await pvCriar(campo('chatNome'));
+        if (a === 'chatCriar') {
+          const nome = campo('chatNome');
+          const chamar = [...PV.sel];
+          erro = await pvCriar(nome);
+          if (!erro) {
+            const gid = PV.aba;
+            const falhou = [];
+            for (const n of chamar) { if (await pvConvidar(gid, n)) falhou.push(n); }
+            PV.sel.clear();
+            PV.aba = gid;
+            toast(falhou.length ? `🔒 Canal criado. Não deu para chamar: ${falhou.join(', ')}` : `🔒 Canal “${nome}” criado${chamar.length ? ` com ${chamar.join(', ')}` : ''}`);
+          }
+        }
         if (a === 'chatConvidar') {
           const nick = campo('chatConvite');
           erro = await pvConvidar(PV.aba, nick);
@@ -10601,6 +10636,7 @@
       CH.ok = !!d.ok;
       const ids = new Set(CH.msgs.map((m) => m.id));
       for (const m of Array.isArray(d.lista) ? d.lista : []) {
+        if (m && typeof m.nick === 'string' && m.foto) fotoGuardar(m.nick, m.foto);
         if (!m || !Number.isInteger(m.id) || typeof m.nick !== 'string' || typeof m.texto !== 'string' || ids.has(m.id)) continue;
         CH.msgs.push({ id: m.id, nick: m.nick, texto: m.texto, em: Number(m.em) || 0 });
         ids.add(m.id);
@@ -10669,7 +10705,7 @@
   const PV = {
     conta: undefined, // undefined: ainda não sei · null: não vinculou · { nick }
     codigo: null, grupos: [], aba: 0, form: '', msgs: {}, lido: (() => { try { return JSON.parse(store.get(PV_LIDO_KEY) || '{}') || {}; } catch (_) { return {}; } })(),
-    esperando: new Map(), n: 0, timer: null, tick: 0, velho: false,
+    esperando: new Map(), n: 0, timer: null, tick: 0, velho: false, sel: new Set(), pessoas: null,
   };
   const PV_ERROS = {
     nao_vinculado: 'Essa pessoa ainda não abriu o 💬 Chat do app. Peça para ela abrir uma vez e tente de novo',
@@ -10699,7 +10735,39 @@
   }
   const pvErro = (r) => PV_ERROS[r.json && r.json.erro] || (r.status ? `Não deu certo agora (${(r.json && r.json.erro) || 'http ' + r.status})` : 'Sem conexão com o chat agora');
   const pvPode = () => CH.pronto && (PV.respondeu || versaoMin(CH.versao, '1.2.0'));
-  const pvLerConta = (c) => (c && typeof c.nick === 'string' ? { nick: c.nick, discord: typeof c.discord === 'string' ? c.discord : null } : null);
+  const pvLerConta = (c) => {
+    if (!c || typeof c.nick !== 'string') return null;
+    fotoGuardar(c.nick, c.foto);
+    return { nick: c.nick, discord: typeof c.discord === 'string' ? c.discord : null };
+  };
+  // 🖼 Fotos do Discord: o bot manda a imagem (PNG pequeno em base64) e o script desenha num canvas,
+  // porque o hotel não deixa carregar imagens de fora.
+  const FOTOS = new Map();
+  function fotoGuardar(nick, b64) {
+    if (typeof b64 !== 'string' || b64.length > 24000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return;
+    const k = String(nick).toLowerCase();
+    const atual = FOTOS.get(k);
+    if (atual && atual.b64 === b64) return;
+    const item = { b64, bmp: null };
+    FOTOS.set(k, item);
+    if (typeof W.createImageBitmap !== 'function' || typeof W.atob !== 'function') return;
+    try {
+      const bin = W.atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      W.createImageBitmap(new W.Blob([bytes], { type: 'image/png' }))
+        .then((bmp) => { item.bmp = bmp; renderChat(); })
+        .catch(() => { FOTOS.delete(k); });
+    } catch (_) { FOTOS.delete(k); }
+  }
+  function fotoPintar(raiz) {
+    if (!raiz) return;
+    for (const c of raiz.querySelectorAll('canvas[data-f]')) {
+      const f = FOTOS.get(c.dataset.f);
+      if (!f || !f.bmp) continue;
+      try { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(f.bmp, 0, 0, c.width, c.height); } catch (_) { /* sem canvas */ }
+    }
+  }
   // Sem código: o app entra sozinho com o nick do hotel (se a conta for de outro nick, entra de novo com o atual).
   async function pvConta() {
     if (!CH.pronto) return;
@@ -10724,6 +10792,7 @@
       const r = await pvPedir('GET', `${path}?q=${encodeURIComponent(String(q || '').slice(0, 32))}`);
       const lista = r.status === 200 && r.json ? (tipo === 'discord' ? r.json.membros : r.json.pessoas) : null;
       if (!Array.isArray(lista)) { PV.res = '<div class="pvvazio">Não consegui buscar agora.</div>'; renderChat(); return; }
+      if (tipo !== 'discord') PV.pessoas = lista.map(String).slice(0, 60);
       const ja = new Set(((PV.grupos.find((x) => x.id === PV.aba) || {}).membros || []).map((n) => n.toLowerCase()));
       PV.res = tipo === 'discord'
         ? (lista.length ? lista.filter((m) => m && /^\d+$/.test(m.id)).map((m) => `<button class="pvpick" data-a="chatDiscordEscolher" data-id="${esc(m.id)}">🎙 ${esc(String(m.nome))}</button>`).join('')
@@ -10757,6 +10826,7 @@
     const ids = new Set(lista.map((m) => m.id));
     let mudou = false;
     for (const m of r.json.mensagens) {
+      if (m && typeof m.nick === 'string' && m.foto) fotoGuardar(m.nick, m.foto);
       if (!m || !Number.isInteger(m.id) || typeof m.nick !== 'string' || typeof m.texto !== 'string' || ids.has(m.id)) continue;
       lista.push({ id: m.id, nick: m.nick, texto: m.texto, em: Number(m.em) || 0 });
       mudou = true;
@@ -10854,7 +10924,12 @@
   function chatGuia() { return PV.form === 'guia' || !CH.pronto; }
   const DC_CORES = ['#f23f43', '#f0b232', '#23a55a', '#5865f2', '#eb459e', '#00a8fc', '#9b59b6', '#e67e22'];
   function dcCor(nick) { let h = 0; for (const c of String(nick).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return DC_CORES[h % DC_CORES.length]; }
-  function dcAvatar(nick) { return `<span class="dcav" style="background:${dcCor(nick)}">${esc(String(nick).slice(0, 1).toUpperCase())}</span>`; }
+  function dcAvatar(nick) {
+    const k = String(nick).toLowerCase();
+    const f = FOTOS.get(k);
+    if (f && f.bmp) return `<canvas class="dcav" width="64" height="64" data-f="${esc(k)}"></canvas>`;
+    return `<span class="dcav" style="background:${dcCor(nick)}">${esc(String(nick).slice(0, 1).toUpperCase())}</span>`;
+  }
   function renderChatPriv() {
     const abas = ui.root.querySelector('.chattabs');
     const pv = ui.root.querySelector('.chatpv');
@@ -10868,13 +10943,13 @@
       ? `<div class="dccat">Canais de voz</div><a class="chtab" href="${esc(CH.voz.link)}" target="_blank" rel="noopener noreferrer" title="Entrar na voz pelo Discord"><span class="dchash">🔊</span>voz-do-app${CH.voz.total ? ` <span class="dcvn">${CH.voz.total}</span>` : ''}</a>`
       : '';
     const ht = '<div class="dccat">Canais de texto</div>' + tab(0, '#', 'geral') +
-      `<div class="dccat">Chats privados</div>` + PV.grupos.map((x) => tab(x.id, '🔒', esc(x.nome), nn(x.id))).join('') +
-      `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um chat privado"><span class="dchash">＋</span>novo chat</button>` + vz;
+      `<div class="dccat">Canais privados</div>` + PV.grupos.map((x) => tab(x.id, '🔒', esc(x.nome), nn(x.id))).join('') +
+      `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um canal só com quem você escolher">＋ Criar canal privado</button>` + vz;
     abas.hidden = !CH.pronto;
     if (abas.__h !== ht) { abas.__h = ht; abas.innerHTML = ht; }
     ui.root.querySelector('.dcguiab').classList.toggle('on', guia);
     ui.root.querySelector('.dcguia').hidden = !guia;
-    const top = guia ? '<span class="dchash">#</span>como-funciona' : PV.form === 'novo' ? '<span class="dchash">＋</span>novo chat privado'
+    const top = guia ? '<span class="dchash">#</span>como-funciona' : PV.form === 'novo' ? '<span class="dchash">🔒</span>novo canal privado'
       : g ? `<span class="dchash">🔒</span>${esc(g.nome)}<span class="dcsub">${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}</span>`
         : '<span class="dchash">#</span>geral<span class="dcsub">quem tem o Script do VINIPETTER</span>';
     const topo = ui.root.querySelector('.dctop');
@@ -10882,7 +10957,7 @@
     const me = (S.me && S.me.name) || '';
     const mh = me ? `${dcAvatar(me)}<span class="dcmen"><b>${esc(me)}</b><span>${PV.conta && PV.conta.discord ? '🎙 ' + esc(PV.conta.discord) : 'no app'}</span></span>` : '';
     const meb = ui.root.querySelector('.dcme');
-    if (meb.__h !== mh) { meb.__h = mh; meb.innerHTML = mh; }
+    if (meb.__h !== mh) { meb.__h = mh; meb.innerHTML = mh; fotoPintar(meb); }
 
     let hp = '';
     if (!CH.pronto || guia) hp = '';
@@ -10905,8 +10980,10 @@
         hp = `<div class="pvbox"><b>🎙 Qual é você no Discord?</b> Escolha o seu nome para entrar na voz privada dos seus chats.` +
           `<div class="pvrow"><input data-o="chatDiscord" maxlength="32" placeholder="Digite seu nome do Discord" autocomplete="off"><button data-a="chatCancelar">✕</button></div><div class="pvres"></div></div>`;
       } else if (PV.form === 'novo') {
-        hp = `<div class="pvbox"><b>Novo chat privado</b><div class="pvrow"><input data-o="chatNome" maxlength="40" placeholder="Nome do chat (ex.: Amigas)" autocomplete="off">` +
-          `<button class="primary" data-a="chatCriar">Criar</button></div>Depois é só escolher na lista quem você quer chamar (quem usa o app).` +
+        hp = `<div class="pvbox pvnovo"><b>🔒 Novo canal privado</b><div class="pvdica">Só quem você escolher vê as mensagens, e o canal ganha uma voz privada no Discord.</div>` +
+          `<div class="pvlbl">Nome do canal</div><div class="pvrow"><input data-o="chatNome" maxlength="40" placeholder="ex.: Amigas, Construção, Equipe" autocomplete="off"></div>` +
+          `<div class="pvlbl">Quem vai entrar</div><div class="pvrow"><input data-o="chatBuscaNovo" maxlength="32" placeholder="Buscar pelo nick (quem usa o app)" autocomplete="off"></div>` +
+          `<div class="pvres"></div><div class="pvrow"><button class="primary pvcriar" data-a="chatCriar">Criar canal</button><button data-a="chatCancelar">Cancelar</button></div>` +
           `<div class="pvconta">Você: <b>${esc(PV.conta.nick)}</b> · 🎙 Discord: ${PV.conta.discord ? `<b>${esc(PV.conta.discord)}</b>` : 'não escolhido'} · <button class="pvlink" data-a="chatDiscordAbrir">${PV.conta.discord ? 'trocar' : 'escolher meu nome do Discord'}</button></div>` + '</div>';
       } else if (g) {
         const voz = g.voz
@@ -10941,9 +11018,32 @@
         }
         setTimeout(() => campo.focus(), 30);
       }
+      const bn = pv.querySelector('[data-o="chatBuscaNovo"]');
+      if (bn) {
+        bn.addEventListener('input', () => pvBuscar('pessoas', bn.value.trim()));
+        bn.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const b = pv.querySelector('.pvres .pvpick[data-a="chatMarcar"]:not(.on)');
+          if (b) action('chatMarcar', b);
+        });
+        PV.res = '<div class="pvvazio">Procurando…</div>';
+        pvBuscar('pessoas', '');
+      }
     }
     const res = pv.querySelector('.pvres');
-    if (res && res.__h !== PV.res) { res.__h = PV.res; res.innerHTML = PV.res || ''; }
+    let resH = PV.res || '';
+    if (PV.form === 'novo' && Array.isArray(PV.pessoas)) {
+      const eu = ((S.me && S.me.name) || '').toLowerCase();
+      const sel = [...PV.sel];
+      const lista = PV.pessoas.filter((n) => n.toLowerCase() !== eu && !PV.sel.has(n));
+      resH = (sel.length ? `<div class="pvsel">${sel.map((n) => `<button class="pvpick on" data-a="chatMarcar" data-n="${esc(n)}" title="Tirar">✔ ${esc(n)} ✕</button>`).join('')}</div>` : '') +
+        (lista.length ? lista.slice(0, 30).map((n) => `<button class="pvpick" data-a="chatMarcar" data-n="${esc(n)}">＋ ${esc(n)}</button>`).join('')
+          : `<div class="pvvazio">${PV.pessoas.length ? 'Todo mundo desta busca já foi escolhido.' : 'Ninguém com esse nick usa o app ainda.'}</div>`);
+      const cb = pv.querySelector('.pvcriar');
+      if (cb) cb.textContent = sel.length ? `Criar canal com ${sel.length} ${sel.length === 1 ? 'pessoa' : 'pessoas'}` : 'Criar canal';
+    }
+    if (res && res.__h !== resH) { res.__h = resH; res.innerHTML = resH; }
     const naGeral = !guia && !PV.aba && PV.form !== 'novo';
     ui.root.querySelector('.chatvoz').hidden = !naGeral || !CH.voz;
     const podeEscrever = naGeral || !!(g && PV.conta);
@@ -10954,9 +11054,48 @@
     info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : 'Só quem tem o Script do VINIPETTER vê e fala aqui.';
     return g;
   }
+  // 🔔 Mensagem nova de outra pessoa com o chat fechado: aviso, sonzinho e o botão 💬 piscando até abrir.
+  const CHAT_SOM_KEY = 'copiadorDeQuarto.chatSom';
+  const CHAT_T0 = Date.now();
+  function chatSomLigado() { return store.get(CHAT_SOM_KEY) !== false; }
+  function chatDing() {
+    if (!chatSomLigado() || Date.now() - (CH.dingEm || 0) < 2500) return;
+    CH.dingEm = Date.now();
+    try {
+      const AC = W.AudioContext || W.webkitAudioContext;
+      if (!AC) return;
+      const ac = CH.audio || (CH.audio = new AC());
+      if (ac.state === 'suspended') ac.resume();
+      const t = ac.currentTime;
+      for (const [f, d] of [[880, 0], [1320, 0.12]]) {
+        const o = ac.createOscillator(); const g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+        o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.4);
+      }
+    } catch (_) { /* sem áudio */ }
+  }
+  function chatAvisar() {
+    const eu = ((S.me && S.me.name) || '').toLowerCase();
+    const ult = [...CH.msgs].reverse().find((m) => m.id > CH.lido && m.nick.toLowerCase() !== eu);
+    const g = PV.grupos.find((x) => pvNovas(x.id) > 0 && x.ultima);
+    const quem = ult ? ult.nick : g ? `${g.ultima.nick} no 🔒 ${g.nome}` : 'alguém';
+    toast(`💬 Mensagem nova de ${quem} no Chat do app`);
+    chatDing();
+  }
   function renderChat() {
     if (!ui || !ui.fabchat) return;
     const novas = chatNovas();
+    if (CH.avisoN !== undefined && novas > CH.avisoN && Date.now() - CHAT_T0 > 8000 && ui.chatpanel.hidden) chatAvisar();
+    CH.avisoN = novas;
+    ui.fabchat.classList.toggle('pisca', novas > 0 && ui.chatpanel.hidden);
+    const somB = ui.root.querySelector('.chatpanel .som');
+    if (somB) { const t = chatSomLigado() ? '🔔' : '🔕'; if (somB.textContent !== t) somB.textContent = t; }
+    const somL = ui.root.querySelector('.chatpanel .dcsomb');
+    if (somL) {
+      const h = chatSomLigado() ? '<span class="dchash">🔔</span>Som: ligado' : '<span class="dchash">🔕</span>Som: desligado';
+      if (somL.__h !== h) { somL.__h = h; somL.innerHTML = h; somL.classList.toggle('mudo', !chatSomLigado()); }
+    }
     const badge = ui.fabchat.querySelector('.chn');
     badge.textContent = novas > 99 ? '99+' : String(novas);
     badge.hidden = !novas || CH.aberto;
@@ -10991,6 +11130,7 @@
           : `<div class="${cls}">${dcAvatar(m.nick)}<div class="dcb"><div class="dch"><b style="color:${dcCor(m.nick)}">${esc(m.nick)}</b><span class="cht">${hora}</span></div><div class="dct">${esc(m.texto)}</div></div></div>`;
       }).join('')
       : `<div class="chvazio">${CH.pronto ? (g ? 'Chat novo. Convide alguém e diga oi!' : 'Ninguém falou ainda. Diga oi!') : ''}</div>`;
+    fotoPintar(box);
     if (box.__aba !== PV.aba) { box.__aba = PV.aba; box.scrollTop = box.scrollHeight; }
     if (noFim) box.scrollTop = box.scrollHeight;
   }
