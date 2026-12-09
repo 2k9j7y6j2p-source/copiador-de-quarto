@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.55
+// @version      3.0.58
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.55';
+  const VERSION = '3.0.58';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -61,6 +61,7 @@
     [1778, 'floorList'],   // mobis de chão
     [1534, 'floorAdd'],
     [3776, 'floorUpdate'],
+    [3207, 'slide'],       // mobi deslizando: rolo ou wired que move (e o boneco em cima de rolo)
     [2703, 'floorRemove'],
     [2547, 'itemData'],    // mudança de estado de um mobi de chão
     [1369, 'wallList'],    // mobis de parede
@@ -108,7 +109,7 @@
 
   // Pacotes que podem ter dados extras no fim: não exigem que todos os bytes sejam lidos.
   const LOOSE = new Set(['roomInfo', 'wiredTrigger', 'wiredAction', 'wiredCondition', 'wiredAddon', 'wiredSelector', 'wiredVariable', 'wiredSaved', 'wiredVars', 'catalogIndex', 'catalogPage', 'catalogPublished', 'purchaseOk', 'purchaseError', 'purchaseNotAllowed',
-    'notEnoughBalance', 'limitedSoldOut', 'notification', 'whisper', 'userInfo', 'heightmap', 'heightmapScan', 'stackMap', 'units', 'unitRemove']);
+    'notEnoughBalance', 'limitedSoldOut', 'notification', 'whisper', 'userInfo', 'heightmap', 'heightmapScan', 'stackMap', 'units', 'unitRemove', 'slide']);
 
   const COPY_KEY = 'copiadorDeQuarto.copia.v1';
   const OBRAS_KEY = 'copiadorDeQuarto.obras.v1';          // seus quartos autorais: amostra dos mobis para achar cópias
@@ -533,6 +534,17 @@
       for (let i = 0; i < n; i++) tiles.push({ x: r.byte(), y: r.byte(), v: r.short() });
       return tiles;
     },
+    slide: (r) => {
+      const d = { x: r.int(), y: r.int(), nx: r.int(), ny: r.int(), items: [] };
+      const n = count(r, 1000);
+      for (let i = 0; i < n; i++) d.items.push({ id: r.int(), z: num(r.str()), nz: num(r.str()) });
+      d.roller = r.int();
+      if (r.left >= 8) {
+        const tipo = r.int();
+        if (tipo) d.unit = { tipo, id: r.int() };
+      }
+      return d;
+    },
     unitStatus: (r) => {
       const n = count(r, 1000);
       const units = [];
@@ -640,6 +652,7 @@
     switch (kind) {
       case 'roomReady':
         S.floorObs = { stack: null, units: new Map(), live: new Set(), me: null, pre: null };
+        MEXE.clear();
         S.lvCheck = null;
         if (BUILDS.rec && BUILDS.rec.roomId !== d.id) { BUILDS.rec = null; pasteLog('Construção: gravação parada (você trocou de quarto)'); }
         BUILDS.pick = null;
@@ -713,7 +726,7 @@
         break;
       case 'unitStatus':
         for (const u of d) {
-          S.floorObs.units.set(u.id, { ...S.floorObs.units.get(u.id), x: u.x, y: u.y, z: u.z, t: Date.now() });
+          S.floorObs.units.set(u.id, { ...S.floorObs.units.get(u.id), x: u.x, y: u.y, z: u.z, t: Date.now(), st: u.st });
           // Sem a lista de quem está no quarto: o seu boneco é quem dá o último passo até onde você clicou.
           const lw = S.lastWalk;
           if (S.floorObs.me == null && lw && Date.now() - lw.t < 20000 && u.st && u.st.includes(`mv ${lw.x},${lw.y},`)) S.floorObs.me = u.id;
@@ -747,14 +760,31 @@
       case 'floorAdd':
       case 'floorUpdate':
         if (S.floor.has(d.id)) d.prevZ = S.floor.get(d.id).z;
+        if (kind === 'floorUpdate' && S.floor.has(d.id)) {
+          const antes = S.floor.get(d.id);
+          if (antes.x !== d.x || antes.y !== d.y) mexeu(d.id, d.x, d.y, antes);
+        }
         if (!S.seen.floorList) return;
         if (kind === 'floorUpdate' && !S.floor.has(d.id)) return;
         if (d.owner) S.owners.set(d.ownerId, d.owner);
         S.floor.set(d.id, d);
         noteState(d);
         break;
+      case 'slide':
+        for (const it of d.items) {
+          const o = S.floor.get(it.id);
+          if (!o) continue;
+          const antes = { x: o.x, y: o.y };
+          o.x = d.nx;
+          o.y = d.ny;
+          if (Number.isFinite(it.nz)) o.z = it.nz;
+          if (antes.x !== o.x || antes.y !== o.y) mexeu(it.id, o.x, o.y, antes);
+        }
+        if (d.unit && S.floorObs.units.has(d.unit.id)) Object.assign(S.floorObs.units.get(d.unit.id), { x: d.nx, y: d.ny, t: Date.now() });
+        break;
       case 'floorRemove':
         S.floor.delete(d);
+        MEXE.delete(d);
         break;
       case 'itemData': {
         const it = S.floor.get(d.id);
@@ -1204,7 +1234,7 @@
         try { walk = walkOf(data); chat = walk ? null : chatOf(data); } catch (_) { /* ignorado */ }
         // Montando wired: o clique escolhe o quadrado / o mobi e o boneco não anda.
         // Autoclick: o clique escolhe o mobi e o boneco não anda.
-        if ((AC.pick === 'mobi' || AC.pick === 'andar1' || AC.pick === 'andar2') && S.room.id != null) {
+        if ((AC.pick === 'mobi' || AC.pick === 'andar1' || AC.pick === 'andar2' || AC.pick === 'desviar') && S.room.id != null) {
           const tap = walk || tapOf(data);
           if (tap) { try { acTap(tap); } catch (e) { console.warn(TAG, e); } return undefined; }
         }
@@ -1235,8 +1265,6 @@
         }
         // "MARCADOR 7" no chat: não vai para o hotel, ensina a altura.
         if (MARKERS_ON && chat && markerChat(chat)) return undefined;
-        // "ia: ..." no chat do jogo: vai para o chat IA, não para o quarto.
-        if (chat && IA_PREFIXO.test(chat)) { iaEnviar(chat.replace(IA_PREFIXO, '')).catch((e) => console.warn(TAG, e)); return undefined; }
         // Montando: o que você digita no chat do quarto não vai (o console passa).
         if (!walk && chatBlocked() && roomChatOf(data)) { chatBlockedNotice(); return undefined; }
       }
@@ -1277,9 +1305,10 @@
 
   function ingestFurnidata(text, url) {
     let added = 0;
-    const put = (kind, id, classname, name, xdim, ydim, offerid) => {
+    const put = (kind, id, classname, name, xdim, ydim, offerid, pisa) => {
       if (!Number.isFinite(id) || !classname) return;
       const e = { classname, name: name || classname, xdim: +xdim || 1, ydim: +ydim || 1 };
+      if (pisa != null) e.pisa = pisa; // dá para pisar, sentar ou deitar em cima
       if (+offerid > 0) e.offerid = +offerid; // o índice do catálogo diz em que página está esta oferta
       S.furni[kind].set(id, e);
       added++;
@@ -1289,7 +1318,9 @@
       const j = JSON.parse(t);
       for (const [key, kind] of [['roomitemtypes', 'floor'], ['wallitemtypes', 'wall']]) {
         const list = j[key] && j[key].furnitype;
-        if (Array.isArray(list)) list.forEach((f) => put(kind, +f.id, f.classname, f.name, f.xdim, f.ydim, f.offerid));
+        const sim = (v) => v === true || v === 1 || v === '1' || v === 'true';
+        const pisa = (f) => ('canstandon' in f || 'cansiton' in f || 'canlayon' in f ? sim(f.canstandon) || sim(f.cansiton) || sim(f.canlayon) : null);
+        if (Array.isArray(list)) list.forEach((f) => put(kind, +f.id, f.classname, f.name, f.xdim, f.ydim, f.offerid, pisa(f)));
       }
     } else if (t[0] === '<' && typeof DOMParser !== 'undefined') {
       const doc = new DOMParser().parseFromString(t, 'text/xml');
@@ -6220,6 +6251,8 @@
   W.__roomCopier = {
     state: S, snapshot, toText, toCSV, ingestFurnidata, loadFurnidataFromUrl, onPacket,
     // o chat é montado mais abaixo no arquivo: lido só quando alguém pede (antes disso as constantes ainda não existem)
+    autoclick: { get estado() { return AC; }, get cfg() { return AC_CFG; }, iniciar: (o) => { Object.assign(AC_CFG, o || {}); acIniciar(); },
+      parar: (m) => acPara(m || 'teste'), marcar: () => acMarcar(), marcou: (x, y) => acMarcou(x, y) },
     chat: { get estado() { return CH; }, enviar: chatEnviar, ola: chatOla, novas: () => chatNovas(), modo: chatModo },
     raros: { valor: valorRaro, fonte: RAROS_FONTE, total: Object.keys(RAROS_VALORES).length, get ultimo() { return RV.ultimo; },
       mostrar: (nome, classname) => { const v = valorRaro(classname); if (v) raroFala(nome, v); return v; } },
@@ -6849,6 +6882,31 @@
     .viplist { list-style: none; margin: 0; padding: 0; }
     .viplist li { margin: 4px 0; padding: 6px 9px; background: #fff; border: 1px solid var(--line); border-radius: 5px; }
 
+    /* 🖱 autoclick */
+    .fab.fabac.on { background: linear-gradient(#5fd068, #00800b); border-color: #0b4d10; }
+    .fab .acon { color: #eaffea; font-size: 11px; margin-left: 2px; }
+    .panel.acpanel { top: 70px; width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 90px); }
+    .acview { overflow: auto; padding-bottom: 12px; }
+    .act { font-weight: 700; color: var(--hi); margin-bottom: 4px; }
+    .acop { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+    .acop input, .acrow input[type="radio"] { width: auto; margin: 0; }
+    .cncard .actions { padding: 6px 0 0; }
+    .acrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+    .acrow label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; cursor: pointer; }
+    .acrow input[type="number"] { width: 80px; }
+    .acrow.off { opacity: .45; }
+    .acbar .acgo { flex: 1; font-size: 14px; }
+    .acst { margin: 8px 14px 0; padding: 8px 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; line-height: 1.5; min-height: 20px; }
+    .acst.on { border-color: var(--hb-ok); background: #effbef; }
+    .acdica { padding: 8px 14px 0; font-size: 11px; line-height: 1.5; }
+    .acmks { position: fixed; inset: 0; pointer-events: none; }
+    .acmk {
+      position: fixed; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; pointer-events: none;
+      background: #e2382b; color: #fff; border: 2px solid #fff; font: 700 11px/18px Ubuntu, "Trebuchet MS", Verdana, sans-serif; text-align: center;
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, .35);
+    }
+    .acmk.agora { background: #00800b; }
+
     /* 💬 chat do app */
     .fab .chn {
       display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e2382b; color: #fff;
@@ -6859,6 +6917,17 @@
     .chatsem { background: #fff4c4; border: 1px solid #d9b13b; }
     .chatsem a { color: var(--hi); font-weight: 700; }
     .chatoff { background: #fde2df; border: 1px solid #e0a39d; color: var(--bad); }
+    .chatvoz {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 10px 0; padding: 8px 10px; border-radius: 6px;
+      background: linear-gradient(#eef0ff, #dfe3ff); border: 1px solid #8f98e8;
+    }
+    .chatvoz .vzt { width: 100%; font-weight: 700; color: #4752c4; }
+    .chatvoz .vzq { flex: 1; min-width: 140px; color: var(--dim); }
+    .chatvoz .vzbtn {
+      padding: 5px 11px; border-radius: 4px; border: 1px solid #2f379a; background: linear-gradient(#6b77f0, #4752c4); color: #fff;
+      font-weight: 700; text-decoration: none; text-shadow: 0 1px 0 rgba(0, 0, 0, .3);
+    }
+    .chatvoz .vzbtn:hover { background: linear-gradient(#7d88f5, #5761d6); }
     .chatmsgs { flex: 1; min-height: 60px; overflow: auto; margin: 8px 10px 0; padding: 6px 8px; background: #fff; border: 1px solid var(--line);
       border-radius: 6px; line-height: 1.45; }
     .chm { padding: 2px 0; overflow-wrap: anywhere; }
@@ -6916,6 +6985,7 @@
       <button class="fab fabcn" title="Ajudante de construção (arraste para mudar de lugar)">🧰 Ajudante de construção</button>
       <button class="fab fabrr" title="Comprar Raros: vigia o catálogo e compra o que lançar (arraste para mudar de lugar)">💎 Comprar Raros</button>
       <button class="fab fabchat" title="Chat do app: só quem tem o Script do VINIPETTER (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
+      <button class="fab fabac" title="Autoclick (arraste para mudar de lugar)">🖱 Autoclick <span class="acon" hidden>● ligado</span></button>
       <div class="panel" hidden>
         <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">Script do VINIPETTER <span class="ver">v${VERSION}</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>sair</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
         <div class="login" hidden>
@@ -7287,22 +7357,40 @@
             </div>
           </div>
       </div>
-      <div class="iabar" hidden>
-        <span class="iaico" title="Chat IA: clique para abrir a conversa · arraste para mudar de lugar · clique duplo: volta para o lado do chat">🤖</span>
-        <input class="iain" placeholder="IA: dúvidas de wired, autoclick, traduzir…" spellcheck="false" maxlength="500">
-        <button class="iago" data-a="iaEnviar" title="mandar para a IA">➤</button>
-      </div>
-      <div class="panel iapanel" hidden>
-        <header class="iahead" title="arraste para mover · clique duplo: volta para cima do chat"><span class="hd">🤖 Chat IA</span><span class="sp"></span>
-          <button class="x" data-a="iaLimpar" title="apagar a conversa">limpar</button><button class="x" data-a="iaFechar" title="Fechar">[x]</button></header>
-        <div class="iast lvpad" hidden></div>
-        <div class="iamsgs"></div>
+      <div class="acmks"></div>
+      <div class="panel acpanel" hidden>
+        <header class="achead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">🖱 Autoclick</span><span class="sp"></span><button class="x" data-a="autoFechar" title="Fechar">[x]</button></header>
+        <div class="acview">
+          <div class="cncard">
+            <div class="act">Onde clicar</div>
+            <label class="acop"><input type="radio" name="acModo" value="mouse"> 🖱 Onde o mouse estiver</label>
+            <label class="acop"><input type="radio" name="acModo" value="ponto"> 📍 Num ponto fixo</label>
+            <label class="acop"><input type="radio" name="acModo" value="seq"> 🔁 Sequência de pontos (um depois do outro)</label>
+            <label class="acop"><input type="radio" name="acModo" value="mobi"> 🪑 Usar um mobi (liga e desliga)</label>
+            <label class="acop"><input type="radio" name="acModo" value="andar"> 🚶 Andar entre 2 quadrados</label>
+            <label class="acop"><input type="radio" name="acModo" value="desviar"> 🏃 Atravessar desviando dos mobis que se mexem</label>
+            <div class="actions acpts"><button data-a="autoMarcar">📍 marcar no jogo</button><button class="primary" data-a="autoPronto" hidden>✓ pronto</button><button data-a="autoLimpar">limpar pontos</button><span class="acptsinfo dim"></span></div>
+          </div>
+          <div class="cncard">
+            <div class="act">Como clicar</div>
+            <div class="acrow actipo"><label><input type="radio" name="acTipo" value="1"> clique simples</label><label><input type="radio" name="acTipo" value="2"> clique duplo</label></div>
+            <div class="acrow acint">A cada <input type="number" data-o="acValor" min="0.1" step="0.1"> <select data-o="acUnidade"><option value="ms">milissegundos</option><option value="s">segundos</option><option value="min">minutos</option></select></div>
+            <div class="acrow acrep">Repetir <input type="number" data-o="acVezes" min="0" step="1"> <span class="acvu">vezes</span> <span class="dim">(0 = até eu parar)</span></div>
+            <div class="acrow">Parar depois de <input type="number" data-o="acLimite" min="0" step="1"> min <span class="dim">(0 = sem limite)</span></div>
+            <div class="acrow">Começar depois de <input type="number" data-o="acEspera" min="0" max="30" step="1"> s <span class="dim">(tempo para pôr o mouse no lugar)</span></div>
+          </div>
+          <div class="actions acbar"><button class="primary acgo" data-a="autoIniciar">▶ Começar</button><button class="danger" data-a="autoParar">■ Parar</button></div>
+          <div class="acst"></div>
+          <div class="acdica dim">Atalhos: <b>F8</b> começa e para · <b>Esc</b> para. Só clico no quarto do jogo, nunca em botões ou janelas.
+            Para não ficar ligado esquecido, paro sozinho depois de 30 min (cliques a menos de 1 s) ou de 3 horas.</div>
+        </div>
       </div>
       <div class="panel chatpanel" hidden>
         <header class="chathead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">💬 Chat do app</span><span class="sp"></span><button class="x" data-a="chatFechar" title="Fechar">[x]</button></header>
         <div class="chatsem">Para usar o chat, instale o <b>ajudante do chat</b> no Tampermonkey e recarregue o hotel:<br>
           <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">Instalar o ajudante do chat</a></div>
         <div class="chatoff" hidden>Sem conexão com o chat agora. Tentando de novo…</div>
+        <div class="chatvoz" hidden></div>
         <div class="chatmsgs"></div>
         <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Escreva para quem tem o app…" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
         <div class="chatinfo">Só quem tem o Script do VINIPETTER vê e fala aqui. As mensagens também vão para o Discord.</div>
@@ -7335,7 +7423,7 @@
     const $ = (sel) => root.querySelector(sel);
     // onde a pessoa clicou: o balão do valor do raro abre em cima desse ponto
     W.addEventListener('pointerdown', (e) => { RV.ptr = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
-    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
+    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
       tab: 'paste', filter: '', wsub: 'guia', wfilter: '' };
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
@@ -7601,32 +7689,36 @@
     makeDraggable(ui.fabrr, ui.fabrr, 'b-raros', true);
     makeDraggable(ui.fabw, ui.fabw, 'b-wired', true);
     makeDraggable(ui.fabchat, ui.fabchat, 'b-chat', true);
-    ui.iabar = $('.iabar'); ui.iapanel = $('.iapanel'); ui.iain = $('.iain');
-    for (const el of [ui.iabar, ui.iapanel]) for (const t of ['keydown', 'keyup', 'keypress']) el.addEventListener(t, (e) => e.stopPropagation());
-    ui.iain.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); iaEnviar(ui.iain.value); } });
-    makeDraggable(ui.iabar, $('.iaico'), 'iabar', true);
-    makeDraggable(ui.iapanel, $('.iahead'), 'iachat');
-    $('.iaico').addEventListener('click', () => {
-      if (ui.iabar.__arrastou) { ui.iabar.__arrastou = false; return; }
-      if (ui.iapanel.hidden) iaAbre(); else ui.iapanel.hidden = true;
+    // 🖱 Autoclick: janela própria
+    makeDraggable(ui.acpanel, $('.achead'), 'autoclick');
+    makeDraggable(ui.fabac, ui.fabac, 'b-autoclick', true);
+    for (const t of ['keydown', 'keyup', 'keypress']) ui.acpanel.addEventListener(t, (e) => e.stopPropagation());
+    ui.fabac.addEventListener('click', () => {
+      if (ui.fabac.__arrastou) { ui.fabac.__arrastou = false; return; }
+      ui.acpanel.hidden = !ui.acpanel.hidden;
+      if (!ui.acpanel.hidden) { root.appendChild(ui.acpanel); acCampos(); }
+      renderAc();
     });
-    $('.iaico').addEventListener('dblclick', () => { // volta para o lado do chat
-      delete POS.iabar; store.set(POS_KEY, POS);
-      for (const k of ['left', 'top', 'right', 'bottom']) ui.iabar.style[k] = '';
-      delete ui.iabar.dataset.movido;
-      iaSegue();
-    });
-    $('.iahead').addEventListener('dblclick', () => { delete ui.iapanel.dataset.movido; iaPosPainel(); });
-    iaSegue();
-    // autoclick "onde o mouse estiver": guardo onde o mouse está; Esc para o autoclick
+    ui.acpanel.addEventListener('change', (e) => { if (e.target.matches('input, select')) acLeCampos(); });
+    // onde o mouse está (modo "onde o mouse estiver"); F8 começa e para; Esc para
     document.addEventListener('mousemove', (e) => { MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.t = Date.now(); }, { capture: true, passive: true });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (AC.on || AC.pick)) acPara('você apertou Esc'); }, true);
-    document.addEventListener('mousedown', (e) => { // autoclick "no mesmo ponto": o próximo clique no jogo marca o ponto
-      if (AC.pick !== 'ponto' || !e.isTrusted) return;
-      if (!e.target || e.target.tagName !== 'CANVAS') return;
-      AC.alvo = { x: e.clientX, y: e.clientY };
-      acComeca();
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && (AC.on || AC.pick)) acPara('você apertou Esc');
+      if (e.key === 'F8' && !e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (AC.on || AC.pick) acPara('você apertou F8'); else acIniciar();
+      }
     }, true);
+    // marcando pontos: o clique no quarto vira um ponto e não chega ao jogo (o boneco não anda)
+    for (const tipo of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click']) {
+      document.addEventListener(tipo, (e) => {
+        if (!acMarcando() || !e.isTrusted || !e.target || e.target.tagName !== 'CANVAS') return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (tipo === 'pointerdown') acMarcou(e.clientX, e.clientY);
+      }, true);
+    }
     // 💎 compra rápida no catálogo
     $('[data-o="rrTexto"]').addEventListener('input', (e) => rrConfig({ alvo: { tipo: 'nome', texto: e.target.value } }));
     $('[data-o="rrAba"]').addEventListener('change', (e) => {
@@ -7799,10 +7891,10 @@
   }
 
   // Conta só de wired: ler, copiar e colar wired (wm…), aprender (apr…) e as categorias do guia.
-  const SO_WIRED_OK = (a) => /^(wm|apr|cn|ia|vip|chat)/.test(a) || ['wcat', 'close', 'stop', 'diag'].includes(a);
+  const SO_WIRED_OK = (a) => /^(wm|apr|cn|ia|vip|chat|auto)/.test(a) || ['wcat', 'close', 'stop', 'diag'].includes(a);
   async function action(a, el) {
     if (S.nivel === 'wired' && !SO_WIRED_OK(a)) { toast(`Acesso negado: sua conta tem só os wired (ler, copiar e colar). ${CONTATO}`, true, 5000); return; }
-    if (S.nivel === 'construcao' && !/^(cn|ia|vip|chat)/.test(a)) { toast(`Acesso negado: sua conta tem só o Ajudante de construção. ${CONTATO}`, true, 5000); return; }
+    if (S.nivel === 'construcao' && !/^(cn|ia|vip|chat|auto)/.test(a)) { toast(`Acesso negado: sua conta tem só o Ajudante de construção. ${CONTATO}`, true, 5000); return; }
     const $ = (sel) => ui.root.querySelector(sel);
     const fail = (e) => { S.authMsg = `<span class="bad">✗ ${esc(e.message)}</span>`; };
     if (a === 'loginUser') {
@@ -7869,6 +7961,12 @@
     if (a === 'close') { ui.panel.hidden = true; return; }
     if (a === 'cnFechar') { ui.cnpanel.hidden = true; return; }
     if (a === 'vipFechar') { ui.vippanel.hidden = true; return; }
+    if (a === 'autoFechar') { ui.acpanel.hidden = true; renderAc(); return; }
+    if (a === 'autoIniciar') { acLeCampos(); acIniciar(); return; }
+    if (a === 'autoParar') { acPara('você mandou parar'); return; }
+    if (a === 'autoMarcar') { acLeCampos(); acMarcar(); return; }
+    if (a === 'autoPronto') { AC.pick = false; acAviso(`🔁 ${AC.pontos.length} ${AC.pontos.length === 1 ? 'ponto' : 'pontos'} na sequência. Clique em ▶ Começar.`); return; }
+    if (a === 'autoLimpar') { if (!AC.on) { AC.pontos = []; if (acMarcando()) AC.pick = false; acAviso('Pontos apagados.'); } return; }
     if (a === 'chatFechar') { ui.chatpanel.hidden = true; chatModo(false); renderChat(); return; }
     if (a === 'chatEnviar') {
       const inp = ui.root.querySelector('[data-o="chatTexto"]');
@@ -7912,7 +8010,7 @@
     if (a === 'wmSub') { ui.wsub = el.dataset.s; renderW(); return; }
     if (a === 'wmFechar') { ui.wpanel.hidden = true; return; }
     if (a === 'iaEnviar') { iaEnviar(ui.iain ? ui.iain.value : ''); return; }
-    if (a === 'iaFechar') { ui.iapanel.hidden = true; return; }
+    if (a === 'iaFechar') { if (ui.iapanel) ui.iapanel.hidden = true; return; }
     if (a === 'iaLimpar') { IA.hist = []; store.set(IA_KEY, []); renderIa(); return; }
     if (a === 'iaParar') { acPara('você mandou parar'); return; }
     if (a === 'iaAcao') { iaBotao(+el.dataset.m, +el.dataset.i); return; }
@@ -10237,7 +10335,7 @@
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
   const CHAT_AJUDANTE = 'https://cobritabot.shardweb.app/chat-vinipetter.user.js';
   const CHAT_MAX = 250;
-  const CH = { pronto: false, ok: true, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
+  const CH = { pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
   const CHAT_ERROS = {
     devagar: 'Calma: espere um pouquinho para mandar de novo',
     bloqueado: `Você está bloqueado no chat do app. ${CONTATO}`,
@@ -10265,6 +10363,16 @@
       CH.msgs.sort((a, b) => a.id - b.id);
       if (CH.msgs.length > 150) CH.msgs.splice(0, CH.msgs.length - 150);
       if (CH.aberto) chatLido();
+      renderChat();
+    });
+    // chat de voz: o canal de voz do Discord (quem está lá e o convite); num erro fica o último que veio
+    W.document.addEventListener('vinichat:voz', (e) => {
+      const d = ler(e);
+      if (!d || !d.ok) return;
+      const v = d.voz;
+      CH.voz = v && typeof v.link === 'string' && /^https:\/\/(discord\.gg|discord\.com)\//.test(v.link)
+        ? { canal: String(v.canal || ''), link: v.link, total: Number(v.total) || 0, nomes: (Array.isArray(v.nomes) ? v.nomes : []).map(String).slice(0, 12) }
+        : null;
       renderChat();
     });
     W.document.addEventListener('vinichat:resposta', (e) => {
@@ -10315,6 +10423,17 @@
     if (ui.chatpanel.hidden) return;
     ui.root.querySelector('.chatsem').hidden = CH.pronto;
     ui.root.querySelector('.chatoff').hidden = !CH.pronto || CH.ok;
+    const vz = ui.root.querySelector('.chatvoz');
+    const v = CH.voz;
+    vz.hidden = !v;
+    if (v) {
+      const quem = v.total
+        ? `<b>${v.total}</b> ${v.total === 1 ? 'pessoa agora' : 'pessoas agora'}: ${esc(v.nomes.join(', '))}${v.total > v.nomes.length ? '…' : ''}`
+        : 'ninguém agora: seja a primeira pessoa!';
+      const h = `<span class="vzt">🎙 Chat de voz no Discord</span><span class="vzq">${quem}</span>` +
+        `<a class="vzbtn" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">🎙 Entrar no chat de voz</a>`;
+      if (vz.__h !== h) { vz.__h = h; vz.innerHTML = h; }
+    }
     const box = ui.root.querySelector('.chatmsgs');
     const noFim = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const eu = ((S.me && S.me.name) || '').toLowerCase();
@@ -10821,13 +10940,20 @@
     if (box.__last !== h) { box.__last = h; box.innerHTML = h; box.scrollTop = box.scrollHeight; }
   }
 
-  // 🖱 Autoclick em 4 jeitos: onde o mouse estiver, sempre no mesmo ponto, usar um mobi, ou andar entre 2 quadrados.
-  // O assistente pergunta o que falta (jeito, de quanto em quanto tempo, quantas vezes).
+  // 🖱 Autoclick (janela própria): onde o mouse estiver, num ponto fixo, numa sequência de pontos, usar um mobi ou
+  // andar entre 2 quadrados. Clique simples ou duplo, a cada X ms/s/min, N vezes (ou voltas), limite de tempo e espera.
   const MOUSE = { x: null, y: null, t: 0 };
-  const AC = { on: false, pick: false, modo: null, id: null, alvo: null, q1: null, q2: null, vezes: 0, feitos: 0, fora: 0, ms: 1000, gen: 0, room: null, inicio: 0 };
+  const AC = { on: false, pick: false, modo: null, id: null, q1: null, q2: null, vezes: 0, feitos: 0, fora: 0, ms: 1000, gen: 0, room: null, inicio: 0,
+    duplo: false, pontos: [], idx: 0, voltas: 0, limiteMin: 0, espera: 0, comecaEm: 0, msg: '' };
   const ACW = { modo: null, ms: null, vezes: null, espera: null };
-  const AC_MODOS = { mouse: '🖱 onde o mouse estiver', ponto: '📍 sempre no mesmo ponto', mobi: '🪑 usar um mobi (o clique duplo)', andar: '🚶 andar entre 2 quadrados' };
-  const acMin = (modo) => (modo === 'mouse' || modo === 'ponto' ? 300 : 500);
+  const AC_MODOS = { mouse: '🖱 onde o mouse estiver', ponto: '📍 sempre no mesmo ponto', seq: '🔁 sequência de pontos', mobi: '🪑 usar um mobi (o clique duplo)', andar: '🚶 andar entre 2 quadrados',
+    desviar: '🏃 atravessar desviando dos mobis que se mexem' };
+  const AC_TELA = (modo) => modo === 'mouse' || modo === 'ponto' || modo === 'seq'; // cliques na tela (os outros vão como pacote)
+  const acMin = (modo, duplo) => (AC_TELA(modo) ? (duplo ? 400 : 300) : 500);
+  const AC_CFG_KEY = 'copiadorDeQuarto.autoclick.v1';
+  const AC_CFG = Object.assign({ modo: 'mouse', duplo: false, valor: 1, unidade: 's', vezes: 0, limite: 0, espera: 3 }, store.get(AC_CFG_KEY) || {});
+  const acMsDoCfg = (c) => Math.round(Number(c.valor) * (c.unidade === 'ms' ? 1 : c.unidade === 'min' ? 60000 : 1000));
+  const acMarcando = () => AC.pick === 'ponto' || AC.pick === 'marcar1' || AC.pick === 'marcarN';
   const acSeg = (ms) => (ms >= 60000 && ms % 60000 === 0 ? `${ms / 60000} min` : ms < 1000 ? `${ms} ms` : `${cnFmt(ms / 1000)} s`);
   function acTempo(t) { // "350 ms", "2,5 s", "2 min", "350s" → ms
     const m = /(\d+(?:[.,]\d+)?)\s*(ms|milissegundos?|s\b|seg\w*|min\w*|h\b|horas?)?/.exec(t);
@@ -10892,33 +11018,166 @@
     ACW.espera = null;
     try { acConfigura(ACW.modo, ACW.ms, ACW.vezes); } catch (e) { iaMsg('ia', '✗ ' + e.message); }
   }
-  function acConfigura(modo, ms, vezes) {
-    if ((modo === 'mobi' || modo === 'andar') && (!connected() || S.room.id == null)) throw new Error('entre num quarto primeiro');
+  function acConfigura(modo, ms, vezes, extra = {}) {
+    if (!AC_MODOS[modo]) throw new Error('escolha onde clicar');
+    if ((modo === 'mobi' || modo === 'andar' || modo === 'desviar') && (!connected() || S.room.id == null)) throw new Error('entre num quarto primeiro');
+    if (modo === 'seq' && !AC.pontos.length) throw new Error('marque os pontos da sequência primeiro (📍 marcar no jogo)');
     acPara(null);
     AC.modo = modo;
     AC.vezes = Math.max(0, Math.min(100000, Math.round(Number(vezes) || 0)));
-    AC.ms = Math.max(acMin(modo), Math.round(Number(ms) || 1000));
-    AC.alvo = null; AC.q1 = null; AC.q2 = null; AC.id = null;
-    const quanto = `${AC.vezes ? AC.vezes + ' vezes' : 'até você mandar parar'}, a cada ${acSeg(AC.ms)}`;
-    if (modo === 'mouse') {
-      iaMsg('ia', `🖱 Autoclick onde o mouse estiver: ${quanto}. Deixe o mouse em cima do quarto do jogo (fora do quarto eu não clico). ` +
-        'Para parar: **Esc**, “parar” aqui, ou o botão parar.');
-      acComeca();
+    AC.duplo = !!extra.duplo && AC_TELA(modo);
+    AC.ms = Math.max(acMin(modo, AC.duplo), Math.round(Number(ms) || 1000));
+    AC.limiteMin = Math.max(0, Number(extra.limiteMin) || 0);
+    AC.espera = Math.max(0, Math.min(30, Number(extra.espera) || 0));
+    AC.q1 = null; AC.q2 = null; AC.id = null;
+    if (modo === 'mouse' || modo === 'seq') { acComeca(); return; }
+    if (modo === 'ponto') {
+      if (AC.pontos.length) { AC.pontos = AC.pontos.slice(0, 1); acComeca(); return; }
+      AC.pick = 'ponto';
+      acAviso('📍 Clique no ponto do quarto onde eu devo clicar (o boneco não anda).', true);
       return;
     }
-    if (modo === 'ponto') { AC.pick = 'ponto'; iaMsg('ia', `📍 Clique uma vez no ponto do jogo onde eu devo clicar (${quanto}).`); renderIa(); return; }
-    if (modo === 'andar') { AC.pick = 'andar1'; gameNotice('🚶 Autoclick: clique no 1º quadrado (o boneco não anda)'); iaMsg('ia', `🚶 Clique no **1º quadrado** do chão e depois no **2º** (${quanto}).`); renderIa(); return; }
+    if (modo === 'andar') { AC.pick = 'andar1'; acAviso('🚶 Clique no 1º quadrado do chão e depois no 2º (o boneco não anda).', true); return; }
+    if (modo === 'desviar') {
+      if (S.floorObs.me == null || !S.floorObs.units.has(S.floorObs.me)) throw new Error('não achei o seu boneco: dê um passo no quarto e tente de novo');
+      AC.pick = 'desviar';
+      acAviso('🏃 Clique no quadrado do outro lado, onde você quer chegar (o boneco não anda).', true);
+      return;
+    }
     AC.pick = 'mobi';
-    gameNotice('🖱 Autoclick: clique no mobi que eu devo usar (o boneco não anda)');
-    iaMsg('ia', `🪑 Clique no mobi que eu devo usar (${quanto}).`);
-    renderIa();
+    acAviso('🪑 Clique no mobi que eu devo usar (o boneco não anda).', true);
+  }
+  // Avisos do autoclick: aparecem na janela; com a janela fechada, também em balão no jogo.
+  function acAviso(texto, noJogo) {
+    AC.msg = texto;
+    if (noJogo || !ui || !ui.acpanel || ui.acpanel.hidden) gameNotice(texto);
+    renderAc();
+  }
+  // Começa com o que está na janela (botão ▶ Começar ou F8).
+  function acIniciar() {
+    if (AC.on) return;
+    const c = AC_CFG;
+    try {
+      acConfigura(c.modo, acMsDoCfg(c), c.vezes, { duplo: c.duplo, limiteMin: c.limite, espera: c.espera });
+    } catch (e) {
+      acAviso('✗ ' + e.message);
+      toast(e.message, true, 4000);
+    }
+  }
+  // 📍 marcar no jogo: um ponto (ponto fixo) ou vários (sequência), clicando no quarto.
+  function acMarcar() {
+    if (AC.on) return;
+    if (AC_CFG.modo === 'ponto') {
+      AC.pick = 'marcar1';
+      acAviso('📍 Clique no ponto do quarto (o boneco não anda).', true);
+    } else {
+      AC.modo = 'seq';
+      AC.pick = 'marcarN';
+      acAviso(`🔁 Clique nos pontos do quarto, na ordem (já tem ${AC.pontos.length}). Quando acabar: ✓ pronto.`, true);
+    }
+  }
+  function acMarcou(x, y) {
+    if (AC.pick === 'ponto') { AC.pontos = [{ x, y }]; acComeca(); return; } // ▶ Começar pediu o ponto
+    if (AC.pick === 'marcar1') { AC.pontos = [{ x, y }]; AC.pick = false; acAviso('📍 Ponto marcado. Clique em ▶ Começar.'); return; }
+    if (AC.pick !== 'marcarN') return;
+    AC.pontos.push({ x, y });
+    if (AC.pontos.length >= 30) { AC.pick = false; acAviso('🔁 30 pontos marcados (o máximo). Clique em ▶ Começar.'); return; }
+    acAviso(`🔁 ${AC.pontos.length} ${AC.pontos.length === 1 ? 'ponto marcado' : 'pontos marcados'}. Clique nos próximos ou em ✓ pronto.`);
+  }
+  // A janela mostra o que está guardado (ao abrir) e guarda o que a pessoa muda.
+  function acCampos() {
+    if (!ui || !ui.acpanel) return;
+    const r = ui.acpanel;
+    const c = AC_CFG;
+    r.querySelectorAll('input[name="acModo"]').forEach((i) => { i.checked = i.value === c.modo; });
+    r.querySelectorAll('input[name="acTipo"]').forEach((i) => { i.checked = (i.value === '2') === !!c.duplo; });
+    r.querySelector('[data-o="acValor"]').value = c.valor;
+    r.querySelector('[data-o="acUnidade"]').value = c.unidade;
+    r.querySelector('[data-o="acVezes"]').value = c.vezes;
+    r.querySelector('[data-o="acLimite"]').value = c.limite;
+    r.querySelector('[data-o="acEspera"]').value = c.espera;
+  }
+  function acLeCampos() {
+    if (!ui || !ui.acpanel) return;
+    const r = ui.acpanel;
+    const num = (sel, d, min, max) => { const v = Number(String(r.querySelector(sel).value).replace(',', '.')); return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d; };
+    const modo = r.querySelector('input[name="acModo"]:checked');
+    Object.assign(AC_CFG, {
+      modo: modo ? modo.value : AC_CFG.modo,
+      duplo: !!r.querySelector('input[name="acTipo"][value="2"]:checked'),
+      valor: num('[data-o="acValor"]', 1, 0.1, 100000),
+      unidade: r.querySelector('[data-o="acUnidade"]').value,
+      vezes: Math.round(num('[data-o="acVezes"]', 0, 0, 100000)),
+      limite: num('[data-o="acLimite"]', 0, 0, 600),
+      espera: num('[data-o="acEspera"]', 0, 0, 30),
+    });
+    store.set(AC_CFG_KEY, AC_CFG);
+    renderAc();
+  }
+  // Os pontos marcados aparecem na tela como bolinhas numeradas (só para você).
+  function renderAcMarcas() {
+    const box = ui.root.querySelector('.acmks');
+    const modo = AC.on ? AC.modo : AC_CFG.modo;
+    const mostra = (modo === 'ponto' || modo === 'seq') && (AC.on || acMarcando() || !ui.acpanel.hidden);
+    const pts = mostra ? (modo === 'ponto' ? AC.pontos.slice(0, 1) : AC.pontos) : [];
+    const agora = AC.on && modo === 'seq' && AC.pontos.length ? AC.idx % AC.pontos.length : -1;
+    const h = pts.map((p, i) => `<span class="acmk${i === agora ? ' agora' : ''}" style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px">${i + 1}</span>`).join('');
+    if (box.__h !== h) { box.__h = h; box.innerHTML = h; }
+  }
+  function renderAc() {
+    if (!ui || !ui.acpanel) return;
+    ui.fabac.classList.toggle('on', AC.on);
+    ui.fabac.querySelector('.acon').hidden = !AC.on;
+    renderAcMarcas();
+    if (ui.acpanel.hidden) return;
+    const r = ui.acpanel;
+    const modo = AC_CFG.modo;
+    const tela = AC_TELA(modo);
+    r.querySelector('.acpts').hidden = !(modo === 'ponto' || modo === 'seq');
+    r.querySelector('[data-a="autoPronto"]').hidden = AC.pick !== 'marcarN';
+    r.querySelector('[data-a="autoMarcar"]').hidden = AC.pick === 'marcarN';
+    r.querySelector('.acptsinfo').textContent = modo === 'ponto'
+      ? (AC.pontos.length ? 'ponto marcado' : 'ainda sem ponto (▶ Começar pede o clique)')
+      : `${AC.pontos.length} ${AC.pontos.length === 1 ? 'ponto' : 'pontos'}`;
+    r.querySelector('.actipo').classList.toggle('off', !tela);
+    r.querySelectorAll('input[name="acTipo"]').forEach((i) => { i.disabled = !tela || AC.on; });
+    r.querySelector('.acvu').textContent = modo === 'seq' ? 'voltas na sequência' : 'vezes';
+    const dv = modo === 'desviar';
+    for (const sel of ['.acint', '.acrep']) r.querySelector(sel).classList.toggle('off', dv);
+    r.querySelectorAll('.acview input, .acview select').forEach((i) => { if (i.name !== 'acTipo') i.disabled = AC.on || (dv && !!i.closest('.acint, .acrep')); });
+    r.querySelector('[data-a="autoIniciar"]').disabled = AC.on;
+    r.querySelector('[data-a="autoParar"]').disabled = !AC.on && !AC.pick;
+    const st = r.querySelector('.acst');
+    let t = AC.msg || 'Parado. Escolha onde clicar e clique em ▶ Começar.';
+    if (AC.on) {
+      const falta = AC.comecaEm - Date.now();
+      const plural = (n, um, varios) => (n === 1 ? um : varios);
+      const cl = (n) => `${n} ${AC.duplo ? plural(n, 'clique duplo', 'cliques duplos') : plural(n, 'clique', 'cliques')}`;
+      const conta = AC.modo === 'seq'
+        ? (AC.vezes ? `${AC.voltas}/${AC.vezes} voltas` : `${AC.voltas} ${plural(AC.voltas, 'volta', 'voltas')}`) + ` · ${cl(AC.feitos)}`
+        : AC.vezes ? `${AC.feitos}/${AC.vezes} ${AC.duplo ? 'cliques duplos' : 'cliques'}` : cl(AC.feitos);
+      const d = AC.dv || {};
+      t = falta > 0 ? `⏳ Começando em ${Math.ceil(falta / 1000)} s…`
+        : AC.modo === 'desviar'
+          ? `🏃 Atravessando: ${d.falta == null ? '…' : `faltam ${d.falta} ${d.falta === 1 ? 'quadrado' : 'quadrados'}`} · ${d.mexendo} ${d.mexendo === 1 ? 'mobi se mexendo' : 'mobis se mexendo'} · ` +
+            `${d.passos} ${d.passos === 1 ? 'passo' : 'passos'}` + (d.voltas ? ` · voltou ao começo ${d.voltas}×` : '')
+          : `▶ ${AC_MODOS[AC.modo]}: ${conta}, a cada ${acSeg(AC.ms)}` + (AC.fora ? ` · ${AC.fora} fora do quarto` : '');
+    }
+    st.textContent = t;
+    st.classList.toggle('on', AC.on);
   }
   // compatível com o pedido do Claude e os testes: usar um mobi
   function acPedirMobi(vezes, seg) { acConfigura('mobi', (Number(String(seg == null ? 1 : seg).replace(',', '.')) || 1) * 1000, vezes); }
   function acTap(tap) {
+    if (AC.pick === 'desviar') {
+      if (isVoid(tap.x, tap.y)) { acAviso('🏃 Esse quadrado não tem chão: clique em outro', true); return; }
+      AC.dest = { x: tap.x, y: tap.y };
+      acComeca();
+      return;
+    }
     if (AC.pick === 'andar1' || AC.pick === 'andar2') {
       const q = { x: tap.x, y: tap.y };
-      if (AC.pick === 'andar1') { AC.q1 = q; AC.pick = 'andar2'; gameNotice(`🚶 1º quadrado: x=${q.x} y=${q.y}. Agora clique no 2º`); renderIa(); return; }
+      if (AC.pick === 'andar1') { AC.q1 = q; AC.pick = 'andar2'; acAviso(`🚶 1º quadrado: x=${q.x} y=${q.y}. Agora clique no 2º`, true); return; }
       AC.q2 = q;
       acComeca();
       return;
@@ -10938,18 +11197,24 @@
     AC.on = true;
     AC.feitos = 0;
     AC.fora = 0;
+    AC.idx = 0;
+    AC.voltas = 0;
     AC.room = S.room.id;
-    AC.inicio = Date.now();
+    AC.comecaEm = Date.now() + AC.espera * 1000;
+    AC.inicio = AC.comecaEm;
+    AC.msg = '';
     const gen = ++AC.gen;
     if (AC.modo === 'mobi') {
       const o = S.floor.get(AC.id);
-      iaMsg('ia', `🪑 Autoclick em ${(describe('floor', o) || {}).name || 'mobi'} (${o.x},${o.y}): ${AC.vezes ? AC.vezes + ' vezes' : 'até você mandar parar'}, a cada ${acSeg(AC.ms)}. Esc ou “parar” para parar.`);
+      acAviso(`🪑 Autoclick em ${(describe('floor', o) || {}).name || 'mobi'} (${o.x},${o.y}). Esc ou F8 para parar.`);
     } else if (AC.modo === 'andar') {
-      iaMsg('ia', `🚶 Andando entre (${AC.q1.x},${AC.q1.y}) e (${AC.q2.x},${AC.q2.y}) a cada ${acSeg(AC.ms)}. Esc ou “parar” para parar.`);
-    } else if (AC.modo === 'ponto') {
-      iaMsg('ia', `📍 Clicando nesse ponto a cada ${acSeg(AC.ms)}. Esc ou “parar” para parar.`);
+      acAviso(`🚶 Andando entre (${AC.q1.x},${AC.q1.y}) e (${AC.q2.x},${AC.q2.y}). Esc ou F8 para parar.`);
+    } else if (AC.modo === 'desviar') {
+      AC.dv = { passos: 0, falta: null, mexendo: 0, voltas: 0, espera: 0 };
+      acAviso(`🏃 Atravessando até x=${AC.dest.x} y=${AC.dest.y}, desviando dos mobis que se mexem. Esc ou F8 para parar.`);
     }
-    acLoop(gen).catch((e) => acPara(e.message));
+    renderAc();
+    (AC.modo === 'desviar' ? dvLoop(gen) : acLoop(gen)).catch((e) => acPara(e.message));
   }
   function acPara(motivo) {
     const estava = AC.on || AC.pick;
@@ -10957,8 +11222,14 @@
     AC.pick = false;
     AC.gen++;
     ACW.espera = null;
-    if (estava && motivo) iaMsg('ia', `🖱 Autoclick parado: ${motivo} (${AC.feitos} ${AC.feitos === 1 ? 'clique' : 'cliques'}).`);
-    renderIa();
+    if (estava && motivo && AC.modo === 'desviar' && AC.dv) {
+      acAviso(`🏃 Parado: ${motivo} (${AC.dv.passos} ${AC.dv.passos === 1 ? 'passo' : 'passos'}` +
+        (AC.dv.voltas ? `, voltou ao começo ${AC.dv.voltas} ${AC.dv.voltas === 1 ? 'vez' : 'vezes'}` : '') + ').');
+    } else if (estava && motivo) {
+      const n = AC.modo === 'seq' ? `${AC.voltas} ${AC.voltas === 1 ? 'volta' : 'voltas'}, ${AC.feitos} cliques` : `${AC.feitos} ${AC.feitos === 1 ? 'clique' : 'cliques'}`;
+      acAviso(`🖱 Autoclick parado: ${motivo} (${n}).`);
+    }
+    renderAc();
   }
   // Clique de mentira no quarto do jogo (só no desenho do quarto: nunca em botões, janelas ou no catálogo).
   function cliqueNoJogo(x, y) {
@@ -10972,22 +11243,159 @@
     return true;
   }
   async function acLoop(gen) {
+    while (AC.on && AC.gen === gen && Date.now() < AC.comecaEm) { // "começar depois de X s"
+      renderAc();
+      await sleep(Math.min(250, Math.max(1, AC.comecaEm - Date.now())));
+    }
     while (AC.on && AC.gen === gen) {
       const pacote = AC.modo === 'mobi' || AC.modo === 'andar';
       if (pacote && (!connected() || S.room.id !== AC.room)) { acPara('você saiu do quarto'); return; }
       if (AC.modo === 'mobi' && !S.floor.has(AC.id)) { acPara('o mobi saiu do quarto'); return; }
-      const maxMin = AC.ms < 1000 ? 30 : 180; // rápido: até 30 min; devagar: até 3 horas
-      if (Date.now() - AC.inicio > maxMin * 60000) { acPara(`passou de ${maxMin >= 60 ? maxMin / 60 + ' horas' : maxMin + ' minutos'}`); return; }
+      const teto = AC.ms < 1000 ? 30 : 180; // rápido: até 30 min; devagar: até 3 horas
+      const maxMin = AC.limiteMin > 0 ? Math.min(AC.limiteMin, teto) : teto;
+      if (Date.now() - AC.inicio > maxMin * 60000) {
+        acPara(AC.limiteMin > 0 && AC.limiteMin <= teto ? 'acabou o tempo que você escolheu' : `passou de ${teto >= 60 ? teto / 60 + ' horas' : teto + ' minutos'}`);
+        return;
+      }
       const mudo = (S.mutedUntil || 0) - Date.now();
       if (pacote && mudo > 0) { await sleep(Math.min(5000, mudo + 100)); continue; }
       let ok = true;
       if (AC.modo === 'mobi') send(OUT.USE, (w) => w.int(AC.id).int(0));
       else if (AC.modo === 'andar') { const q = AC.feitos % 2 ? AC.q2 : AC.q1; send(OUT.WALK, (w) => w.int(q.x).int(q.y)); }
-      else { const pt = AC.modo === 'ponto' ? AC.alvo : MOUSE; ok = cliqueNoJogo(pt && pt.x, pt && pt.y); }
+      else {
+        const pt = AC.modo === 'mouse' ? MOUSE : AC.modo === 'ponto' ? AC.pontos[0] : AC.pontos[AC.idx % AC.pontos.length];
+        ok = cliqueNoJogo(pt && pt.x, pt && pt.y);
+        if (ok && AC.duplo) { await sleep(80); cliqueNoJogo(pt.x, pt.y); } // 2 cliques em menos de 300 ms = clique duplo no jogo
+        if (AC.modo === 'seq') { AC.idx++; if (AC.idx % AC.pontos.length === 0) AC.voltas++; }
+      }
       if (ok) AC.feitos++; else AC.fora++;
-      if (AC.feitos === 1 || AC.feitos % 5 === 0 || !ok) renderIa();
-      if (AC.vezes && AC.feitos >= AC.vezes) { acPara('terminei'); return; }
+      renderAc();
+      const fim = AC.modo === 'seq' ? AC.vezes && AC.voltas >= AC.vezes : AC.vezes && AC.feitos >= AC.vezes;
+      if (fim) { acPara('terminei'); return; }
       await sleep(AC.ms);
+    }
+  }
+
+  // 🏃 Atravessar desviando dos mobis que se mexem (jogos de wired em que um mobi que anda manda você de volta).
+  // Guardo os últimos passos de cada mobi que se mexe (wired que move, rolo) para prever onde ele vai estar, e ando
+  // um quadrado por vez até o destino, só por quadrados seguros; se não tiver, espero ou recuo.
+  const MEXE = new Map(); // id do mobi → últimos passos [{x, y, t}]
+  const DV_TICK = 100;    // de quanto em quanto tempo decido o próximo passo
+  const DV_HORIZ = 800;   // quanto tempo à frente eu olho (um passo do boneco + a demora da internet)
+  const DV_VIZ = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]];
+  function mexeu(id, x, y, de) {
+    let h = MEXE.get(id);
+    if (!h) { h = de ? [{ x: de.x, y: de.y, t: null }] : []; MEXE.set(id, h); }
+    h.push({ x, y, t: Date.now() });
+    if (h.length > 6) h.shift();
+  }
+  // Quadrados perigosos agora e no próximo instante.
+  function dvPerigo(agora) {
+    const perigo = new Set();
+    let mexendo = 0;
+    for (const [id, h] of MEXE) {
+      const o = S.floor.get(id);
+      if (!o) { MEXE.delete(id); continue; }
+      const ultimo = h[h.length - 1];
+      if (!ultimo.t || agora - ultimo.t > 8000) continue; // parou de se mexer
+      mexendo++;
+      const marca = (x, y) => footprintOf(o.spriteId, x, y, o.rot).forEach(([a, b]) => perigo.add(a + ',' + b));
+      marca(o.x, o.y);
+      const passos = [];
+      const tempos = [];
+      for (let i = 1; i < h.length; i++) {
+        passos.push([Math.sign(h[i].x - h[i - 1].x), Math.sign(h[i].y - h[i - 1].y)]);
+        if (h[i - 1].t) tempos.push(h[i].t - h[i - 1].t);
+      }
+      const [dx, dy] = passos[passos.length - 1] || [0, 0];
+      const reto = passos.length >= 2 && passos.slice(-2).every(([a, b]) => a === dx && b === dy);
+      if (dx || dy) { // segue no sentido do último passo (também logo depois de bater na parede e voltar)
+        const periodo = tempos.length ? Math.max(100, tempos.sort((a, b) => a - b)[Math.floor(tempos.length / 2)]) : 250;
+        const n = Math.max(1, Math.ceil(DV_HORIZ / periodo));
+        let x = o.x, y = o.y, sx = dx, sy = dy;
+        for (let k = 0; k < n; k++) {
+          if (isVoid(x + sx, y + sy)) { sx = -sx; sy = -sy; } // bate na parede e volta
+          x += sx; y += sy;
+          marca(x, y);
+        }
+      }
+      if (!reto) for (const [a, b] of DV_VIZ) marca(o.x + a, o.y + b); // sem certeza do caminho: tudo em volta também
+    }
+    return { perigo, mexendo };
+  }
+  // Onde não dá para pisar: sem chão, mobi parado em que não se pisa, outros bonecos.
+  function dvBloqueado(agora) {
+    const b = new Set();
+    for (const o of S.floor.values()) {
+      const h = MEXE.get(o.id);
+      if (h && h[h.length - 1].t && agora - h[h.length - 1].t <= 8000) continue; // os que se mexem estão no perigo
+      const f = S.furni.floor.get(o.spriteId);
+      if (!f || f.pisa !== false) continue;
+      footprintOf(o.spriteId, o.x, o.y, o.rot).forEach(([x, y]) => b.add(x + ',' + y));
+    }
+    for (const [id, u] of S.floorObs.units) if (id !== S.floorObs.me) b.add(u.x + ',' + u.y);
+    return b;
+  }
+  const dvDist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  async function dvLoop(gen) {
+    while (AC.on && AC.gen === gen && Date.now() < AC.comecaEm) { renderAc(); await sleep(Math.min(250, Math.max(1, AC.comecaEm - Date.now()))); }
+    let pedido = null; // último quadrado pedido ao hotel
+    let pedidoEm = 0;
+    let antes = null;
+    const evita = new Map(); // quadrado → até quando evitar (o boneco não conseguiu entrar)
+    while (AC.on && AC.gen === gen) {
+      const agora = Date.now();
+      if (!connected() || S.room.id !== AC.room) { acPara('você saiu do quarto'); return; }
+      const teto = AC.limiteMin > 0 ? Math.min(AC.limiteMin, 30) : 30;
+      if (agora - AC.inicio > teto * 60000) { acPara(AC.limiteMin > 0 && AC.limiteMin <= 30 ? 'acabou o tempo que você escolheu' : 'passou de 30 minutos'); return; }
+      const eu = S.floorObs.me != null && S.floorObs.units.get(S.floorObs.me);
+      if (!eu) { acPara('não achei mais o seu boneco'); return; }
+      const mv = /mv (-?\d+),(-?\d+),/.exec(eu.st || '');
+      const pos = { x: eu.x, y: eu.y };
+      const ali = mv ? { x: +mv[1], y: +mv[2] } : pos; // onde o boneco vai estar depois deste passo
+      if (antes && dvDist(antes, pos) > 2) { AC.dv.voltas++; pedido = null; } // o jogo me mandou de volta
+      antes = pos;
+      if (!mv && pos.x === AC.dest.x && pos.y === AC.dest.y) { acPara('cheguei do outro lado! 🎉'); return; }
+      const { perigo, mexendo } = dvPerigo(agora);
+      const bloq = dvBloqueado(agora);
+      AC.dv.mexendo = mexendo;
+      AC.dv.falta = dvDist(ali, AC.dest);
+      // se pedi um quadrado e o boneco não saiu do lugar, ali não dá para entrar: evito por um tempo
+      if (pedido && !mv && agora - pedidoEm > 1200 && (pos.x !== pedido.x || pos.y !== pedido.y)) { evita.set(pedido.x + ',' + pedido.y, agora + 5000); pedido = null; }
+      const k = (c) => c.x + ',' + c.y;
+      const perto = (c) => { // distância até o perigo mais perto (quanto mais, melhor)
+        let m = 9;
+        for (const [a, b] of DV_VIZ) for (let r = 1; r <= 2; r++) if (perigo.has((c.x + a * r) + ',' + (c.y + b * r))) m = Math.min(m, r);
+        return m;
+      };
+      const cands = DV_VIZ.map(([a, b]) => ({ x: ali.x + a, y: ali.y + b }))
+        .filter((c) => (c.x === ali.x && c.y === ali.y) || (!isVoid(c.x, c.y) && !bloq.has(k(c)) && !((evita.get(k(c)) || 0) > agora)));
+      const seguros = cands.filter((c) => !perigo.has(k(c)));
+      const pool = seguros.length ? seguros : cands;
+      pool.sort((p, q) => dvDist(p, AC.dest) - dvDist(q, AC.dest) || perto(q) - perto(p) || (Math.abs(p.x - AC.dest.x) + Math.abs(p.y - AC.dest.y)) - (Math.abs(q.x - AC.dest.x) + Math.abs(q.y - AC.dest.y)));
+      let alvo = pool[0];
+      // ficar parado é melhor que andar para trás, se onde estou é seguro e o próximo passo para a frente não é
+      const fico = seguros.find((c) => c.x === ali.x && c.y === ali.y);
+      if (fico && alvo && dvDist(alvo, AC.dest) > dvDist(ali, AC.dest)) alvo = fico;
+      if (alvo && (alvo.x !== ali.x || alvo.y !== ali.y)) {
+        const novo = !pedido || pedido.x !== alvo.x || pedido.y !== alvo.y;
+        if (novo || agora - pedidoEm > 900) {
+          send(OUT.WALK, (w) => w.int(alvo.x).int(alvo.y));
+          if (novo) AC.dv.passos++;
+          pedido = alvo;
+          pedidoEm = agora;
+        }
+      } else if (alvo) {
+        AC.dv.espera++;
+        // esperar: se eu já tinha pedido outro quadrado, peço o quadrado onde estou (cancela o passo pedido antes)
+        if (pedido && (pedido.x !== ali.x || pedido.y !== ali.y)) {
+          send(OUT.WALK, (w) => w.int(ali.x).int(ali.y));
+          pedido = { x: ali.x, y: ali.y };
+          pedidoEm = agora;
+        }
+      }
+      renderAc();
+      await sleep(DV_TICK);
     }
   }
 
@@ -11677,7 +12085,7 @@
     if (ui.fabrr.hidden) ui.rrpanel.hidden = true;
     // botões empilhados de baixo para cima, só os que aparecem (quem foi arrastado fica onde a pessoa pôs)
     let alto = 96;
-    for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat]) {
+    for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac]) {
       if (b.hidden) continue;
       if (!b.dataset.movido) b.style.bottom = alto + 'px';
       alto += 38;

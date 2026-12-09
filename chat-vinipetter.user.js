@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Script do VINIPETTER – Chat
 // @namespace    copiador-de-quarto
-// @version      1.0.0
+// @version      1.1.0
 // @description  Ajudante do chat do Script do VINIPETTER: leva as mensagens entre quem tem o script, passando pelo bot do Discord.
 // @match        *://*.habblet.city/*
 // @match        *://habblet.city/*
@@ -15,18 +15,19 @@
 // ==/UserScript==
 
 // O hotel não deixa o Script do VINIPETTER falar com sites de fora. Este ajudante roda separado da página e é o único
-// que fala com o bot (cobritabot.shardweb.app): busca as mensagens novas e manda as suas. Os dois scripts conversam por
+// que fala com o bot (cobritabot.shardweb.app): busca as mensagens novas, manda as suas e vê o canal de voz do Discord. Os dois scripts conversam por
 // eventos no document (vinichat:…), sempre com texto JSON. Não guarda nada e não lê nada do jogo.
 
 (function () {
   'use strict';
   const BASE = 'https://cobritabot.shardweb.app';
-  const VERSAO = '1.0.0';
+  const VERSAO = '1.1.0';
   let desde = 0;       // id da última mensagem recebida
   let aberto = false;  // janela do chat aberta: busca mais rápido
   let timer = null;
   let buscando = false;
   let erros = 0;
+  let vozTimer = null;
 
   const avisar = (nome, dados) => document.dispatchEvent(new CustomEvent(nome, { detail: JSON.stringify(dados) }));
   const ler = (e) => { try { return JSON.parse(e.detail); } catch (_) { return null; } };
@@ -76,15 +77,25 @@
     }
   }
 
+  // Chat de voz: o canal de voz do Discord (quem está lá e o convite). Com a janela aberta, de 20 em 20 s.
+  async function buscarVoz() {
+    clearTimeout(vozTimer);
+    const r = await pedir('GET', '/app-chat/voz');
+    avisar('vinichat:voz', r.status === 200 && r.json ? { ok: true, voz: r.json.voz || null } : { ok: false, voz: null });
+    if (aberto) vozTimer = setTimeout(buscarVoz, 20000);
+  }
+
   document.addEventListener('vinichat:ola', () => {
     avisar('vinichat:pronto', { versao: VERSAO });
     if (!timer && !buscando) buscar();
+    buscarVoz();
   });
   document.addEventListener('vinichat:modo', (e) => {
     const d = ler(e);
     const antes = aberto;
     aberto = !!(d && d.aberto);
-    if (aberto && !antes) buscar();
+    if (aberto && !antes) { buscar(); buscarVoz(); }
+    if (!aberto) clearTimeout(vozTimer);
   });
   document.addEventListener('vinichat:enviar', async (e) => {
     const d = ler(e);
