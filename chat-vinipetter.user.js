@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name         Script do VINIPETTER – Chat
 // @namespace    copiador-de-quarto
-// @version      1.2.0
-// @description  Ajudante do chat do Script do VINIPETTER: leva as mensagens entre quem tem o script, passando pelo bot do Discord.
+// @version      1.3.0
+// @description  Ajudante do chat do Script do VINIPETTER: leva as mensagens entre quem tem o script, passando pelo bot do Discord (CHAT PRIVADO HABBLET).
 // @match        *://*.habblet.city/*
 // @match        *://habblet.city/*
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @connect      cobritabot.shardweb.app
+// @connect      chatdoscrip.shardweb.app
 // @sandbox      DOM
 // @inject-into  content
 // @updateURL    https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/chat-vinipetter.user.js
@@ -17,15 +17,15 @@
 // ==/UserScript==
 
 // O hotel não deixa o Script do VINIPETTER falar com sites de fora. Este ajudante roda separado da página e é o único
-// que fala com o bot (cobritabot.shardweb.app): busca as mensagens novas, manda as suas e vê o canal de voz do Discord. Os dois scripts conversam por
+// que fala com o bot (chatdoscrip.shardweb.app): busca as mensagens novas, manda as suas e vê o canal de voz do Discord. Os dois scripts conversam por
 // eventos no document (vinichat:…), sempre com texto JSON. Não lê nada do jogo.
 // Chats privados: o ajudante guarda uma chave secreta só dele (o jogo nunca vê) e manda no cabeçalho x-app-token.
 // A pessoa liga essa chave à conta do Discord com /vincular CÓDIGO, e o bot sabe quem é.
 
 (function () {
   'use strict';
-  const BASE = 'https://cobritabot.shardweb.app';
-  const VERSAO = '1.2.0';
+  const BASE = 'https://chatdoscrip.shardweb.app';
+  const VERSAO = '1.3.0';
   let desde = 0;       // id da última mensagem recebida
   let aberto = false;  // janela do chat aberta: busca mais rápido
   let timer = null;
