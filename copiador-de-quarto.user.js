@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.61
+// @version      3.0.62
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[Script do VINIPETTER]';
-  const VERSION = '3.0.61';
+  const VERSION = '3.0.62';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6941,7 +6941,10 @@
     .pvrow { display: flex; gap: 6px; margin: 6px 0 2px; }
     .pvrow input { flex: 1; min-width: 0; }
     .pvrow button { margin-left: 0; }
+    .pvrow button[data-a="chatCopiar"] { flex: 1; }
     .pvmem { color: var(--dim); overflow-wrap: anywhere; }
+    .pvconta { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #c9bde8; color: var(--dim); font-size: 10.5px; }
+    .pvbox button.pvlink { margin: 0; padding: 0 2px; border: 0; background: none; color: var(--hi); font-weight: 700; font-size: 10.5px; text-decoration: underline; cursor: pointer; }
     .pvvoz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
     .pvvoz span { flex: 1; min-width: 120px; color: #4752c4; font-weight: 700; }
     .pvvoz.sem { color: var(--dim); font-size: 10.5px; }
@@ -7996,6 +7999,31 @@
     if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
     if (a === 'chatCancelar') { PV.form = ''; renderChat(); return; }
     if (a === 'chatConvidarAbrir') { PV.form = 'convidar'; renderChat(); return; }
+    if (a === 'chatCopiar') {
+      if (!PV.codigo) return;
+      const texto = `/vincular ${PV.codigo.codigo}`;
+      let ok = false;
+      try { await W.navigator.clipboard.writeText(texto); ok = true; } catch (_) { /* sem permissão: tenta o jeito antigo */ }
+      if (!ok) {
+        try {
+          const t = W.document.createElement('textarea');
+          t.value = texto; t.style.position = 'fixed'; t.style.opacity = '0';
+          W.document.body.appendChild(t); t.select();
+          ok = W.document.execCommand('copy');
+          t.remove();
+        } catch (_) { ok = false; }
+      }
+      toast(ok ? `📋 Copiado: ${texto} — cole no Discord` : `Não consegui copiar: selecione e copie "${texto}"`, !ok, 4000);
+      return;
+    }
+    if (a === 'chatRevincular') {
+      if (!confirm('Pedir um código novo para ligar o app ao Discord de novo? Os seus chats privados continuam na conta antiga até você mandar /vincular.')) return;
+      PV.conta = null; PV.grupos = []; PV.aba = 0; PV.form = 'novo';
+      const erro = await pvCodigo();
+      if (erro) toast(erro, true, 5000);
+      renderChat();
+      return;
+    }
     if (a === 'chatJaMandei') { await pvConta(); if (PV.conta === null) toast('Ainda não chegou: confira se mandou /vincular com o código certo no Discord', true, 5000); return; }
     if (/^chat(Codigo|Criar|Convidar|Sair)$/.test(a)) {
       if (PV.ocupado) return;
@@ -10384,7 +10412,7 @@
   // 💬 Chat do app: só quem tem o Script do VINIPETTER fala. Quem leva as mensagens é o ajudante "Script do VINIPETTER –
   // Chat" (outro script, porque o hotel não deixa este falar com sites de fora), que passa pelo bot do Discord.
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
-  const CHAT_AJUDANTE = 'https://cobritabot.shardweb.app/chat-vinipetter.user.js';
+  const CHAT_AJUDANTE = 'https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/chat-vinipetter.user.js';
   const CHAT_MAX = 250;
   const CH = { versao: '', pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
   const CHAT_ERROS = {
@@ -10586,7 +10614,9 @@
     if (!nick) return CHAT_ERROS.nick;
     const r = await pvPedir('POST', '/app-chat/conta/codigo', { nick });
     if (r.status !== 200 || !r.json || typeof r.json.codigo !== 'string') return pvErro(r);
-    PV.codigo = { codigo: r.json.codigo.replace(/[^A-Z0-9]/g, '').slice(0, 6), expira: Number(r.json.expira) || 0 };
+    const novo = r.json.codigo.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (PV.codigo && PV.codigo.codigo !== novo) toast(`🔄 Código novo: ${novo} (o anterior não vale mais)`);
+    PV.codigo = { codigo: novo, expira: Number(r.json.expira) || 0 };
     renderChat();
     return null;
   }
@@ -10660,14 +10690,15 @@
       } else if (PV.conta === null) {
         hp = PV.codigo
           ? `<div class="pvbox"><b>Ligue o app ao seu Discord:</b> no servidor do Discord, mande<div class="pvcod">/vincular ${esc(PV.codigo.codigo)}</div>` +
-            `O código vale 15 minutos. Assim que mandar, os chats privados aparecem aqui. <button data-a="chatJaMandei">Já mandei</button></div>`
+            `O código vale 15 minutos. Assim que mandar, os chats privados aparecem aqui.<div class="pvrow"><button class="primary" data-a="chatCopiar" title="Copia /vincular ${esc(PV.codigo.codigo)} para colar no Discord">📋 Copiar</button><button data-a="chatJaMandei">✅ Já mandei</button><button data-a="chatCodigo" title="Gera outro código (o anterior deixa de valer)">🔄 Novo código</button></div></div>`
           : `<div class="pvbox">🔒 Chats privados: só quem você convidar vê, e cada chat tem um <b>canal de voz privado</b> no Discord.<br>` +
             `Primeiro ligue o app à sua conta do Discord (uma vez só). <button class="primary" data-a="chatCodigo">Gerar código</button></div>`;
       } else if (PV.conta === undefined) {
         hp = '<div class="pvbox">Conferindo a sua conta…</div>';
       } else if (PV.form === 'novo') {
         hp = `<div class="pvbox"><b>Novo chat privado</b><div class="pvrow"><input data-o="chatNome" maxlength="40" placeholder="Nome do chat (ex.: Amigas)" autocomplete="off">` +
-          `<button class="primary" data-a="chatCriar">Criar</button></div>Depois você convida pelo nick do jogo (a pessoa também precisa ter ligado o app ao Discord).</div>`;
+          `<button class="primary" data-a="chatCriar">Criar</button></div>Depois você convida pelo nick do jogo (a pessoa também precisa ter ligado o app ao Discord).` +
+          `<div class="pvconta">Ligado ao Discord como <b>${esc(PV.conta.nick)}</b> · <button class="pvlink" data-a="chatRevincular" title="Pede um código novo para ligar o app de novo (outra conta ou outro servidor)">🔄 Pedir novo código</button></div></div>`;
       } else if (g) {
         const voz = g.voz
           ? `<div class="pvvoz"><span>🎙 Voz privada: ${g.voz.total ? `<b>${g.voz.total}</b> ${g.voz.total === 1 ? 'pessoa' : 'pessoas'} agora` : 'ninguém agora'}</span>` +
