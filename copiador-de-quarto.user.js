@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.76
+// @version      3.0.77
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.76';
+  const VERSION = '3.0.77';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -659,7 +659,7 @@
         // Ao entrar (ou recarregar) o quarto, nada fica selecionado nem marcando.
         S.lvPick.clear();
         if (S.lajPrev) S.lajPrev.clear(); // as prévias do quarto anterior somem com ele
-        try { npEsquece(); } catch (_) { /* ignorado */ }
+        try { npEsquece(); npSelFecha(); } catch (_) { /* ignorado */ }
         S.lajMode = false;
         try { if (CNA.modo) { CNA.parar = true; if (CNA.modo !== 'colocando') cnaLimpa(); } } catch (_) { /* ignorado */ }
         S.lvSel = null;
@@ -1224,7 +1224,7 @@
     const nativeSend = ws.send;
     ws.send = function (data) {
       // 👁 :up negativo: o colocar vira uma prévia só na sua tela, até confirmar
-      if (!ownSend && !npLivre && !S.bloqueado) { try { if (npPega(data, ws) || npClique(data) || npMexe(data, ws)) return undefined; } catch (e) { console.warn(TAG, e); } }
+      if (!ownSend && !npLivre && !S.bloqueado) { try { npSel(data); if (npPega(data, ws) || npClique(data) || npMexe(data, ws)) return undefined; } catch (e) { console.warn(TAG, e); } }
       if (S.rec) { try { recordOut(data); } catch (_) { /* ignorado */ } }
       if (!S.bloqueado) { try { aprOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cncOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cnaOut(data); } catch (_) { /* ignorado */ } }
       // altura do clique: o colocar espera o :up certo e depois vai para o hotel
@@ -6277,7 +6277,7 @@
         lajotas: { layout: lajotasLayout, put: lajotasPut, height: lajotasHeight, within: lajotasIn, tile: lajTile, setMode: (on) => { S.lajMode = !!on; },
           get previews() { return S.lajPrev; } },
         raros: { ligar: (conf) => rrLigar(conf), desligar: rrDesligar, medir: () => rrMedir(), comprar: (id) => rrCompraUm(id), testar: (conf) => rrTestar(conf), config: rrConfig, abas: rrIndice, fechaAnuncio: rrFechaAnuncio, get state() { return RR; } },
-        construtor: { previa: { get estado() { return NP.at; }, ok: () => npOk(), nao: () => npEsquece(), move: (x, y) => npMove(x, y), gira: () => npGira(), modo: (m) => npModo(m) }, muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
+        construtor: { previa: { get estado() { return NP.at; }, ok: () => npOk(), nao: () => npEsquece(), move: (x, y) => npMove(x, y), gira: () => npGira(), modo: (m) => npModo(m), get sel() { return NP.sel; }, giraMobi: (id) => npGiraMobi(id) }, muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
         aprender: { toggle: () => aprToggle(), get state() { return APR; }, texto: () => aprTexto(), pilhas: () => aprPilhas() },
         ia: { le: iaLe, executa: (acoes) => { const m = iaMsg('ia', 'teste'); iaExecuta(acoes, m); return m; }, botao: iaBotao, texto: iaTexto, parar: () => acPara('teste'),
           envia: (t) => iaEnviar(t), tempo: acTempo, get assistente() { return ACW; },
@@ -7554,7 +7554,11 @@
             Para não ficar ligado esquecido, paro sozinho depois de 30 min (cliques a menos de 1 s) ou de 3 horas.</div>
         </div>
       </div>
-      <div class="negprev" hidden>
+      <div class="negprev neggira" hidden>
+        <div class="npinfo"></div>
+        <div class="npbts"><button data-a="cnGiraMobi">⟳ girar</button><button class="npoff" data-a="cnGiraFecha">fechar</button></div>
+      </div>
+      <div class="negprev negprevia" hidden>
         <div class="npinfo"></div>
         <div class="npbts">
           <button data-a="cnPrevMove" data-d="-1,0" title="mover">↖</button><button data-a="cnPrevMove" data-d="0,-1" title="mover">↗</button><button data-a="cnPrevMove" data-d="0,1" title="mover">↙</button><button data-a="cnPrevMove" data-d="1,0" title="mover">↘</button>
@@ -8184,6 +8188,8 @@
     if (a === 'close') { ui.panel.hidden = true; return; }
     if (a === 'cnFechar') { ui.cnpanel.hidden = true; return; }
     if (a === 'cnPrevNao') { npEsquece(); return; }
+    if (a === 'cnGiraMobi') { if (NP.sel != null) npGiraMobi(NP.sel); return; }
+    if (a === 'cnGiraFecha') { npSelFecha(); return; }
     if (a === 'cnPrevGira') { npGira(); return; }
     if (a === 'cnPrevMove') { const [dx, dy] = String(el.dataset.d).split(',').map(Number); npMove(dx, dy); return; }
     if (a === 'cnPrevDesliga') { npModo('off'); toast('👁 Prévia desligada. Para ligar de novo: 🧰 Ajudante de construção', false, 5000); return; }
@@ -10213,13 +10219,15 @@
   // Dois jeitos (a pessoa escolhe no 🧰): 'lugar' = o mobi fica exatamente onde aparece na tela ao clicar;
   // 'previa' = mostra antes onde ele vai parar e o 2º clique confirma; 'off' = normal do jogo.
   const npModoOk = (v) => (v === false || v === 'off' ? 'off' : v === 'previa' ? 'previa' : 'lugar');
-  const NP = { modo: npModoOk(store.get(NP_KEY)), at: null, timer: null, solta: 0, base: null, corr: null, moveSemUp: false, fila: Promise.resolve() };
+  const NP = { modo: npModoOk(store.get(NP_KEY)), at: null, timer: null, solta: 0, base: null, corr: null, meu: false, sel: null, selT: null, devolve: false, devolveT: null, fila: Promise.resolve() };
   let npId = 2100000000;
   const npUp = () => (S.up.mode === 'on' ? S.up.z : !upKnown() && CN.ligado.up ? CN.up : null);
   const npAltura = (at) => {
     const piso = tileHeight(S.room.heightmap, at.x, at.y);
     return at.up == null ? piso : round(macro().placeRel ? piso + at.up : at.up);
   };
+  // um :up que não fui eu que mandei: é o que a pessoa quer agora
+  listen((kind, d) => { if (kind === 'whisper' && !NP.meu && parseUp(d.text)) NP.corr = null; });
   // o :up que a pessoa escolheu (quando o do jogo é a minha correção, vale o de antes dela)
   const npBase = () => { const z = npUp(); return z != null && NP.corr != null && Math.abs(z - NP.corr) <= 0.005 ? NP.base : z; };
   // altura em que o jogo mostra o mobi no cursor: o topo do que já tem no quadrado
@@ -10239,8 +10247,9 @@
   function npConta(at) {
     const sprite = at.sprite != null ? at.sprite : CNC.inv.get(at.id), rel = macro().placeRel;
     const topo = npTopo(at.x, at.y, sprite, at.rot), base = npBase();
-    const quer = Math.round(topo - (rel ? tileHeight(S.room.heightmap, at.x, at.y) + base : base));
-    if (quer < 1) return null;
+    if (base == null || !(base < 0)) return null;
+    // sempre um número inteiro de quadrados (no mínimo 1): é o único jeito de ficar exato na tela
+    const quer = Math.max(1, Math.round(topo - (rel ? tileHeight(S.room.heightmap, at.x, at.y) + base : base)));
     const cabe = (n) => (sprite == null ? [[at.x - n, at.y - n]] : footprintOf(sprite, at.x - n, at.y - n, at.rot))
       .every(([x, y]) => x >= 0 && y >= 0 && !isVoid(x, y));
     for (let k = 0; k <= 60; k++) {
@@ -10266,38 +10275,103 @@
         const ok = waitFor(['whisper'], (k, d) => { const u = parseUp(d.text); return !!u && u.mode === 'on' && Math.abs(u.z - c.up) <= 0.01; }, 2500);
         send(OUT.CHAT, (w) => w.str(`:up ${cnFmt(c.up)}`).int(0));
         lastCommandAt = Date.now();
+        NP.meu = true;
+        const veio = await ok;
+        NP.meu = false;
         NP.base = c.base; NP.corr = c.up;
-        if (!(await ok)) { toast(`O hotel não confirmou o :up: não ${at.move ? 'movi' : 'coloquei'} o mobi. Clique de novo.`, true); return; }
+        if (!veio) { toast(`O hotel não confirmou o :up: não ${at.move ? 'movi' : 'coloquei'} o mobi. Clique de novo.`, true); return; }
       }
       if (S.room.id !== room || at.ws !== S.ws || at.ws.readyState !== 1) return;
       const t = c || at;
       const pkt = (x, y) => (at.move ? encodePacket(OUT.MOVE, (w) => w.int(at.id).int(x).int(y).int(at.rot)) : encodePacket(OUT.PLACE, (w) => w.str(`${at.id} ${x} ${y} ${at.rot}`)));
-      const chegou = at.move && c ? waitFor(['floorUpdate'], (k, d) => d.id === at.id, 3000) : null;
       npLivre = true;
       try { at.ws.send(pkt(t.x, t.y).buffer); } finally { npLivre = false; }
-      const r = await chegou;
-      // se neste hotel o :up não vale para mover, o mobi não ficou na altura esperada: ponho no quadrado onde foi solto
-      if (r && Math.abs(r.data.z - c.z) > 0.05) {
-        NP.moveSemUp = true;
-        if (at.ws === S.ws && connected() && S.room.id === room) send(OUT.MOVE, (w) => w.int(at.id).int(at.x).int(at.y).int(at.rot));
-      }
     }).catch((e) => console.warn(TAG, e));
     return true;
   }
-  // Mover um mobi com o :up negativo: o mesmo, ele fica onde foi solto na tela (só girar não muda nada).
-  function npMexe(data, ws) {
-    if (NP.modo !== 'lugar' || NP.moveSemUp || S.room.id == null) return false;
-    const base = npBase();
-    if (base == null || !(base < 0)) return false;
+  // ⟳ Girar mobi enterrado (pedido dela): o jogo se recusa a girar um mobi comprido fora da altura do chão e nem manda o
+  // pedido. Clicou num mobi enterrado → barrinha com o girar, que eu mando direto; o :up fica na altura do mobi na hora
+  // do giro, para ele não ir parar no chão.
+  function npSel(data) {
     const tag = Object.prototype.toString.call(data);
     const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
-    if (!u8 || u8.length !== 22) return false;
+    if (!u8 || u8.length < 10) return;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const h = dv.getInt16(4);
+    if (h === OUT.WALK) { npSelFecha(); return; }
+    if (h !== 355 || NP.modo === 'off' || NP.at || job) return;
+    const it = S.floor.get(dv.getInt32(6));
+    const meu = it && (S.up.seen || CN.modo || (S.me && it.ownerId === S.me.id));
+    if (!meu || !(it.z < tileHeight(S.room.heightmap, it.x, it.y) - 0.01)) { npSelFecha(); return; }
+    NP.sel = it.id;
+    npSelConta();
+    npSelRender();
+  }
+  function npSelConta() { clearTimeout(NP.selT); NP.selT = setTimeout(npSelFecha, 20000); }
+  function npSelFecha() { clearTimeout(NP.selT); if (NP.sel == null) return; NP.sel = null; npSelRender(); }
+  function npSelRender() {
+    const el = ui && ui.root.querySelector('.neggira');
+    if (!el) return;
+    const it = NP.sel != null ? S.floor.get(NP.sel) : null;
+    el.hidden = !it;
+    if (it) el.querySelector('.npinfo').innerHTML = `<b>${esc(cncNome(it.spriteId))}</b> · altura ${esc(round(it.z))}`;
+  }
+  function npGiraMobi(id) {
+    if (job) { toast('Espere a tarefa terminar para girar', true); return; }
+    npSelConta();
+    NP.fila = NP.fila.then(async () => {
+      const it = S.floor.get(id), room = S.room.id;
+      if (!it || !connected()) return;
+      const z0 = it.z, alvo = Math.round((z0 - (macro().placeRel ? tileHeight(S.room.heightmap, it.x, it.y) : 0)) * 100) / 100;
+      if (outOfReach(alvo)) { toast('Esse mobi está fundo demais para o :up: não dá para girar', true); return; }
+      const base = npBase(), desligado = S.up.mode !== 'on' && !NP.devolve;
+      clearTimeout(NP.devolveT);
+      const ctx = { commandDelay: 900, log: () => {}, aborted: () => !connected() || S.room.id !== room };
+      NP.meu = true;
+      try { await setPlaceHeight(alvo, ctx); } catch (e) { toast('Não consegui girar: ' + e.message, true, 5000); return; } finally { NP.meu = false; }
+      if (S.room.id !== room || !S.floor.has(id)) return;
+      if (desligado) NP.devolve = true;
+      else if (base != null) { NP.base = base; NP.corr = alvo; }
+      const p = waitFor(['floorUpdate'], (k, d) => d.id === id, 3000);
+      send(OUT.MOVE, (w) => w.int(id).int(it.x).int(it.y).int((it.rot + 2) % 8));
+      const r = await p;
+      if (!r) toast('O hotel não deixou girar: você precisa ter direitos no quarto e o mobi tem que caber nessa direção', true, 5000);
+      else {
+        await sleep(500); // o hotel pode avisar duas vezes; vale a última
+        const f = S.floor.get(id);
+        if (f && Math.abs(f.z - z0) > 0.05) toast(`Girou, mas o hotel mudou a altura dele para ${round(f.z)}`, true, 5000);
+      }
+      npSelRender();
+      // o :up estava desligado: desligo de novo quando parar de girar
+      if (NP.devolve) {
+        NP.devolveT = setTimeout(() => {
+          NP.fila = NP.fila.then(async () => {
+            NP.devolve = false;
+            if (connected() && S.up.mode === 'on' && Math.abs(S.up.z - alvo) <= 0.005) await setPlaceHeight(null, { ...ctx, aborted: () => !connected() });
+          }).catch((e) => console.warn(TAG, e));
+        }, 4000);
+      }
+    }).catch((e) => console.warn(TAG, e));
+  }
+  // Mover um mobi com o :up negativo: o mesmo, ele fica onde foi solto na tela (só girar não muda nada).
+  function npMexe(data, ws) {
+    if (S.room.id == null) return false;
+    const tag = Object.prototype.toString.call(data);
+    const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!u8 || u8.length < 22) return false;
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     if (dv.getInt16(4) !== OUT.MOVE) return false;
     const [id, x, y, rot] = [6, 10, 14, 18].map((o) => dv.getInt32(o));
+    if (id >= 2100000000) { // mover ou girar a própria prévia
+      const at = NP.at;
+      if (at && at.fake === id && !isVoid(x, y)) { Object.assign(at, { x, y, rot, t: Date.now() }); npDesenha(); }
+      return true;
+    }
+    const base = npBase();
+    if (NP.modo !== 'lugar' || base == null || !(base < 0)) return false;
     const it = S.floor.get(id);
-    if (!it || (it.x === x && it.y === y && it.rot !== rot)) return false;
-    return npLugar({ id, x, y, rot, ws, sprite: it.spriteId, move: true });
+    if (it && it.x === x && it.y === y && it.rot !== rot) return false;
+    return npLugar({ id, x, y, rot, ws, sprite: it ? it.spriteId : null, move: true });
   }
   function npPega(data, ws) {
     if (NP.modo === 'off' || S.room.id == null || (CN.modo && CN.clique) || CNA.modo === 'colocando') return false;
@@ -10404,7 +10478,7 @@
     renderCn();
   }
   function npRender() {
-    const el = ui && ui.root.querySelector('.negprev');
+    const el = ui && ui.root.querySelector('.negprevia');
     if (!el) return;
     const at = NP.at && NP.at.sprite != null ? NP.at : null;
     el.hidden = !at;
