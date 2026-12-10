@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.71
+// @version      3.0.74
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.71';
+  const VERSION = '3.0.74';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -880,7 +880,7 @@
 
   // Trava da versão do GitHub: o plugin só funciona para os nicks liberados. Na cópia da Cobra fica null (sem trava).
   // Para os outros o painel some, os pacotes passam direto e aparece um aviso na tela ao entrar no jogo.
-  const TRAVA = {"nicks": ["cobra", "martinha", "sugarfriend", "melanoma", "sp1nt", "criminoso", "felipeonobre", "juliiasz", "myvawny", "mywvauny"], "wired": ["@construtora", "halloween.", "construidora"], "resto": "construcao", "msgs": {}, "padrao": "Você não tem acesso a essa aplicação. Entrar em contato DC: vinipetter"};
+  const TRAVA = {"nicks": ["cobra", "martinha", "sugarfriend", "melanoma", "sp1nt", "criminoso", "felipeonobre", "juliiasz", "myvawny", "mywvauny", "maffi."], "wired": ["@construtora", "halloween.", "construidora"], "resto": "construcao", "msgs": {}, "padrao": "Você não tem acesso a essa aplicação. Entrar em contato DC: vinipetter"};
   S.bloqueado = false;      // nick conhecido e não liberado: o plugin não faz mais nada
   S.liberado = !TRAVA;      // até saber o nick, o painel fica escondido (os pacotes continuam sendo lidos para achar o nick)
   S.nivel = 'total';        // 'total' = tudo; 'wired' = wired + ajudante de construção; 'construcao' = só o ajudante de construção
@@ -5875,7 +5875,7 @@
   // ---- Amigos do app em verde: na barra de amigos de baixo e na lista do console, o nome dos nicks marcados (por
   // padrão os liberados do app) aparece na fonte verde das mensagens. Só na sua tela; nada vai para o hotel.
   const MARCA_KEY = 'copiadorDeQuarto.marcados.v1';
-  const MARCA_PADRAO = ['cobra', 'martinha', 'sugarfriend', 'criminoso', '@construtora', 'halloween.']; // "Halloween." com ponto; "@Construtora" com @
+  const MARCA_PADRAO = ['cobra', 'maffi.', 'martinha', 'sugarfriend', 'criminoso', '@construtora', 'halloween.']; // "Halloween." com ponto; "@Construtora" com @
   // versão básica (wired + ajudante): verde simples, sem o brilho da versão completa
   const MARCA_BASICO = ['@construtora', 'halloween.']; // Criminoso virou VIP (3.0.44): verde forte
   const MARCA = { on: true, ...(store.get(MARCA_KEY) || {}) };
@@ -6253,7 +6253,7 @@
     // o chat é montado mais abaixo no arquivo: lido só quando alguém pede (antes disso as constantes ainda não existem)
     autoclick: { get estado() { return AC; }, get cfg() { return AC_CFG; }, iniciar: (o) => { Object.assign(AC_CFG, o || {}); acIniciar(); },
       parar: (m) => acPara(m || 'teste'), marcar: () => acMarcar(), marcou: (x, y) => acMarcou(x, y) },
-    chat: { get estado() { return CH; }, get priv() { return PV; }, enviar: chatEnviar, ola: chatOla, novas: () => chatNovas(), modo: chatModo, ciclo: () => pvCiclo(), aba: (g) => pvAba(g), codigo: () => pvCodigo(), criar: (n) => pvCriar(n), convidar: (g, n) => pvConvidar(g, n), sair: (g) => pvSair(g) },
+    chat: { get estado() { return CH; }, get priv() { return PV; }, enviar: chatEnviar, ola: chatOla, novas: () => chatNovas(), modo: chatModo, ciclo: () => pvCiclo(), aba: (g) => pvAba(g), codigo: () => pvCodigo(), criar: (n) => pvCriar(n), convidar: (g, n) => pvConvidar(g, n), sair: (g) => pvSair(g), imagem: (f) => chatImagemEnviar(f) },
     raros: { valor: valorRaro, fonte: RAROS_FONTE, total: Object.keys(RAROS_VALORES).length, get ultimo() { return RV.ultimo; },
       mostrar: (nome, classname) => { const v = valorRaro(classname); if (v) raroFala(nome, v); return v; } },
     paste: { makeCtx, normalizeCopy, parseCopyText, setCopy, saveCurrentRoom, makePlan, buyMissing, placeAll, pasteAll,
@@ -7056,6 +7056,16 @@
     .panel.chatpanel .chatin input::placeholder { color: #6d6f78; }
     .panel.chatpanel .chatin button { margin: 4px; border: 0; border-radius: 9px; background: var(--dc-blu); color: var(--dc-blu-tx); font-weight: 800; box-shadow: none; text-shadow: none; }
     .panel.chatpanel .chatinfo { padding: 0 12px 6px; color: var(--dc-mute); }
+    .panel.chatpanel .chatinfo.pub { color: var(--dc-gold); font-weight: 600; }
+    .panel.chatpanel .chatin .chclip { margin: 4px 6px 4px -6px; padding: 4px 8px; background: none; color: var(--dc-mute); font-size: 16px; border-radius: 8px; }
+    .panel.chatpanel .chatin .chclip:hover { background: #30365a; color: var(--dc-gold); }
+    .chimg { display: block; max-width: 100%; margin-top: 4px; border-radius: 10px; border: 1px solid var(--dc-line); cursor: zoom-in; background: #000; }
+    .chimgph { color: var(--dc-mute); font-style: italic; }
+    .chzoom { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      background: rgba(10, 12, 20, .92); cursor: zoom-out; border-radius: 14px; }
+    .chzoom[hidden] { display: none; }
+    .chzoom canvas { max-width: 96%; max-height: 85%; border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, .6); }
+    .chzoom span { color: var(--dc-mute); font-size: 11px; }
     .panel.chatpanel .chatoff, .panel.chatpanel .chatsem { background: #3b2a2b; border-color: #6b3b3d; color: #f8b4b6; }
     .panel.chatpanel .chatvoz { margin: 8px 12px 0; background: #2b2d31; border: 1px solid var(--dc-line); }
     .panel.chatpanel .chatvoz .vzt { color: #f2f3f5; }
@@ -7548,7 +7558,7 @@
                 <li><b>Instale o ajudante do chat</b> no Tampermonkey e recarregue o hotel (F5): <a href="${CHAT_AJUDANTE}" target="_blank" rel="noopener">instalar o ajudante</a>.</li>
                 <li>Clique em <b>Entrar no Chat čøbřǎ ťööłs</b> (aqui embaixo, à esquerda). Abre o nosso Discord: entre no servidor.</li>
                 <li>No Discord, mande <code>/meunick SeuNick</code> com o seu nick do Habblet. O bot coloca o seu nick e libera o cargo de membro.</li>
-                <li>Pronto! Fale no <b># geral</b> aqui no jogo, crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b>: abre uma janelinha que só pede o microfone, sem Discord.</li>
+                <li>Pronto! Fale no <b># chat-geral</b> aqui no jogo (todo mundo que usa o čøbřǎ ťööłs lê), crie <b>🔒 chats privados</b> só com quem você convidar e entre na <b>🔊 voz</b>: abre uma janelinha que só pede o microfone, sem Discord.</li>
               </ol>
               <p class="dcgn">🔒 O que se escreve aqui fica no app: os membros do Discord não leem. Os chats privados só os convidados veem.</p>
               <a class="dcjoin big" href="${CHAT_CONVITE}" target="_blank" rel="noopener noreferrer">Entrar no Chat čøbřǎ ťööłs</a>
@@ -7559,8 +7569,9 @@
             <div class="chatvoz" hidden></div>
             <div class="chatpv" hidden></div>
             <div class="chatmsgs"></div>
-            <div class="chatin"><input data-o="chatTexto" maxlength="250" placeholder="Conversar em #geral" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
-            <div class="chatinfo">Só quem tem o čøbřǎ ťööłs vê e fala aqui.</div>
+            <div class="chatin"><button class="chclip" data-a="chatImagem" title="Mandar uma imagem (ou cole com Ctrl+V)">📎</button><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-o="chatArquivo" hidden><input data-o="chatTexto" maxlength="250" placeholder="Conversar no #chat-geral (todos leem)" autocomplete="off"><button class="primary" data-a="chatEnviar">Enviar</button></div>
+            <div class="chzoom" data-a="chatZoomFechar" hidden><canvas></canvas><span>clique para fechar</span></div>
+            <div class="chatinfo">👀 Todo mundo que usa o čøbřǎ ťööłs lê o que você escrever aqui.</div>
           </main>
         </div>
       </div>
@@ -7631,6 +7642,12 @@
     });
     for (const t of ['keydown', 'keyup', 'keypress']) ui.chatpanel.addEventListener(t, (e) => e.stopPropagation());
     $('[data-o="chatTexto"]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); action('chatEnviar'); } });
+    // 📷 colar imagem (Ctrl+V) ou escolher pelo 📎
+    $('[data-o="chatTexto"]').addEventListener('paste', (e) => {
+      const f = [...((e.clipboardData && e.clipboardData.files) || [])].find((x) => /^image\//.test(x.type));
+      if (f) { e.preventDefault(); chatImagemEnviar(f); }
+    });
+    $('[data-o="chatArquivo"]').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) chatImagemEnviar(f); });
     setTimeout(chatOla, 1500); // o ajudante começa a contar as mensagens novas
     setTimeout(pvCiclo, 4000); // chats privados: confere a conta e conta as novas
 
@@ -8152,6 +8169,9 @@
       renderChat();
       return;
     }
+    if (a === 'chatImagem') { const f = ui.root.querySelector('[data-o="chatArquivo"]'); if (f) { f.value = ''; f.click(); } return; }
+    if (a === 'chatZoom') { imgZoom(el.dataset.img); return; }
+    if (a === 'chatZoomFechar') { ui.root.querySelector('.chzoom').hidden = true; return; }
     if (a === 'chatVoz') { chatVozAbrir(el.dataset.sala || 'geral'); return; }
     if (a === 'chatGuia') { PV.form = PV.form === 'guia' ? '' : 'guia'; renderChat(); return; }
     if (a === 'chatNovo') { PV.form = 'novo'; chatOla(); if (PV.conta === undefined) pvConta(); renderChat(); return; }
@@ -10930,6 +10950,90 @@
   // 🎙 Voz própria (sem Discord): o hotel bloqueia o microfone, então a voz abre numa janelinha do site do bot,
   // que pede só o microfone. O ajudante pega um ingresso de uso único com o nick do jogo.
   const CHAT_VOZ = 'https://chatdoscrip.shardweb.app/voz';
+  // 📷 Imagens no chat: o bot guarda a imagem e a mensagem leva "[img:<id>]"; o script busca pelo ajudante (1.6.0)
+  // e desenha num canvas, porque o hotel não deixa carregar imagens de fora.
+  const IMG_RE = /\[img:([0-9a-f]{16})\]$/;
+  const IMGS = new Map(); // id -> { estado: 'indo'|'ok'|'erro'|'velho', bmp, w, h }
+  let imgFila = 0;
+  function chatCorpo(texto) {
+    const m = IMG_RE.exec(texto);
+    if (!m) return esc(texto);
+    const id = m[1];
+    const it = IMGS.get(id) || imgCarregar(id);
+    if (it.estado === 'ok') return `<canvas class="chimg" data-img="${id}" data-a="chatZoom" width="${it.w}" height="${it.h}" title="clique para ver grande"></canvas>`;
+    if (it.estado === 'velho') return '<span class="chimgph">📷 imagem: atualize o ajudante do chat (1.6.0) para ver</span>';
+    if (it.estado === 'erro') return '<span class="chimgph">📷 imagem que não carregou</span>';
+    return '<span class="chimgph">📷 carregando imagem…</span>';
+  }
+  function imgCarregar(id) {
+    const it = { estado: 'indo', bmp: null, w: 0, h: 0 };
+    IMGS.set(id, it);
+    if (!versaoMin(CH.versao, '1.6.0')) { it.estado = 'velho'; return it; }
+    const vai = async () => {
+      if (imgFila >= 2) { setTimeout(vai, 300); return; }
+      imgFila++;
+      try {
+        const r = await pvPedir('GET', `/app-chat/imagem/${id}`, undefined, 30000);
+        const b64 = r.status === 200 && r.json && typeof r.json.dados === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(r.json.dados) ? r.json.dados : null;
+        if (!b64) throw new Error('sem imagem');
+        const bin = W.atob(b64); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bmp = await W.createImageBitmap(new W.Blob([bytes], { type: String(r.json.tipo || 'image/jpeg') }));
+        const k = Math.min(1, 240 / bmp.width, 180 / bmp.height);
+        Object.assign(it, { estado: 'ok', bmp, w: Math.max(1, Math.round(bmp.width * k)), h: Math.max(1, Math.round(bmp.height * k)) });
+      } catch (_) { it.estado = 'erro'; }
+      imgFila--;
+      renderChat();
+    };
+    vai();
+    return it;
+  }
+  function imgPintar(raiz) {
+    for (const c of raiz.querySelectorAll('canvas.chimg')) {
+      const it = IMGS.get(c.dataset.img);
+      if (it && it.bmp) { try { c.getContext('2d').drawImage(it.bmp, 0, 0, c.width, c.height); } catch (_) { /* sem canvas */ } }
+    }
+  }
+  function imgZoom(id) {
+    const it = IMGS.get(id);
+    const z = ui.root.querySelector('.chzoom');
+    if (!it || !it.bmp || !z) return;
+    const c = z.querySelector('canvas');
+    const k = Math.min(1, 560 / it.bmp.width, 380 / it.bmp.height);
+    c.width = Math.round(it.bmp.width * k); c.height = Math.round(it.bmp.height * k);
+    c.getContext('2d').drawImage(it.bmp, 0, 0, c.width, c.height);
+    z.hidden = false;
+  }
+  // Reduz a imagem (até 960 px, JPG) para caber no limite de 300 KB e manda para o canal aberto.
+  async function chatImagemEnviar(file) {
+    if (!file || !/^image\//.test(file.type || '')) return;
+    if (!CH.pronto || !versaoMin(CH.versao, '1.6.0')) { toast('Para mandar imagens, atualize o ajudante do chat (1.6.0) e dê F5 no hotel', true, 7000); return; }
+    if (!PV.conta) { await pvConta(); if (!PV.conta) { toast('Entre no hotel com o seu nick para mandar imagens', true); return; } }
+    if (file.size > 15e6) { toast('Imagem muito grande (máximo 15 MB)', true); return; }
+    toast('📷 Mandando a imagem…');
+    let dados = null;
+    try {
+      const bmp = await W.createImageBitmap(file);
+      let lado = 960, q = 0.82;
+      for (let t = 0; t < 5 && !dados; t++) {
+        const k = Math.min(1, lado / bmp.width, lado / bmp.height);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+        const b64 = c.toDataURL('image/jpeg', q).split(',')[1] || '';
+        if (b64.length * 0.75 <= 290000) dados = b64; else { lado = Math.round(lado * 0.75); q = Math.max(0.5, q - 0.1); }
+      }
+    } catch (_) { /* imagem que o navegador não abre */ }
+    if (!dados) { toast('Não consegui abrir essa imagem', true); return; }
+    const sala = PV.aba ? `g${PV.aba}` : 'geral';
+    const r = await pvPedir('POST', '/app-chat/imagem', { sala, tipo: 'image/jpeg', dados }, 35000);
+    if (r.status !== 200) {
+      const e = r.json && r.json.erro;
+      toast(e === 'devagar' ? 'Espere um pouquinho para mandar outra imagem' : e === 'bloqueado' ? CHAT_ERROS.bloqueado : 'Não consegui mandar a imagem. Tente de novo.', true, 5000);
+      return;
+    }
+    if (PV.aba) pvMensagens(PV.aba); else chatOla();
+  }
   // A janelinha abre pequena, como janela (nunca aba), em cima do jogo logo acima do chat do jogo.
   function chatVozLugar() {
     const W_ = 340, H_ = 420;
@@ -10985,7 +11089,7 @@
     const vz = CH.voz
       ? `<div class="dccat">Canais de voz</div><button class="chtab" data-a="chatVoz" data-sala="geral" title="Abre a janelinha de voz (pede só o microfone)"><span class="dchash">🔊</span>voz-geral${CH.voz.total ? ` <span class="dcvn">${CH.voz.total}</span>` : ''}</button>`
       : '';
-    const ht = '<div class="dccat">Canais de texto</div>' + tab(0, '#', 'geral') +
+    const ht = '<div class="dccat">Canais de texto</div>' + tab(0, '#', 'chat-geral') +
       `<div class="dccat">Canais privados</div>` + PV.grupos.map((x) => tab(x.id, '🔒', esc(x.nome), nn(x.id))).join('') +
       `<button class="chtab nv${PV.form === 'novo' ? ' on' : ''}" data-a="chatNovo" title="Criar um canal só com quem você escolher">＋ Criar canal privado</button>` + vz;
     abas.hidden = !CH.pronto;
@@ -10994,7 +11098,7 @@
     ui.root.querySelector('.dcguia').hidden = !guia;
     const top = guia ? '<span class="dchash">#</span>como-funciona' : PV.form === 'novo' ? '<span class="dchash">🔒</span>novo canal privado'
       : g ? `<span class="dchash">🔒</span>${esc(g.nome)}<span class="dcsub">${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}</span>`
-        : '<span class="dchash">#</span>geral<span class="dcsub">quem tem o čøbřǎ ťööłs</span>';
+        : '<span class="dchash">#</span>chat-geral<span class="dcsub">👀 todos que usam o čøbřǎ ťööłs leem</span>';
     const topo = ui.root.querySelector('.dctop');
     if (topo.__h !== top) { topo.__h = top; topo.innerHTML = top; }
     const me = (S.me && S.me.name) || '';
@@ -11089,9 +11193,10 @@
     const podeEscrever = naGeral || !!(g && PV.conta);
     ui.root.querySelector('.chatin').hidden = guia || !podeEscrever;
     ui.root.querySelector('.chatmsgs').hidden = guia || (!naGeral && !(g && PV.conta));
-    inp.placeholder = g ? `Conversar em 🔒 ${g.nome}` : 'Conversar em #geral';
+    inp.placeholder = g ? `Conversar em 🔒 ${g.nome}` : 'Conversar no #chat-geral (todos leem)';
     info.hidden = guia || (!naGeral && !g);
-    info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : 'Só quem tem o čøbřǎ ťööłs vê e fala aqui.';
+    info.classList.toggle('pub', !g);
+    info.textContent = g ? '🔒 Só as pessoas deste chat veem. Não vai para o Discord.' : '👀 Todo mundo que usa o čøbřǎ ťööłs lê o que você escrever aqui.';
     return g;
   }
   // 🔔 Mensagem nova de outra pessoa com o chat fechado: aviso, sonzinho e o botão 💬 piscando até abrir.
@@ -11165,12 +11270,14 @@
         const ant = msgs[i - 1];
         const junto = ant && ant.nick.toLowerCase() === m.nick.toLowerCase() && m.em && ant.em && m.em - ant.em < 300000;
         const cls = `chm dcm${m.nick.toLowerCase() === eu ? ' eu' : ''}${junto ? ' cont' : ''}`;
+        const corpo = chatCorpo(m.texto);
         return junto
-          ? `<div class="${cls}"><span class="dcav dcvz" title="${hora}"></span><div class="dcb"><div class="dct">${esc(m.texto)}</div></div></div>`
-          : `<div class="${cls}">${dcAvatar(m.nick)}<div class="dcb"><div class="dch"><b style="color:${dcCor(m.nick)}">${esc(m.nick)}</b><span class="cht">${hora}</span></div><div class="dct">${esc(m.texto)}</div></div></div>`;
+          ? `<div class="${cls}"><span class="dcav dcvz" title="${hora}"></span><div class="dcb"><div class="dct">${corpo}</div></div></div>`
+          : `<div class="${cls}">${dcAvatar(m.nick)}<div class="dcb"><div class="dch"><b style="color:${dcCor(m.nick)}">${esc(m.nick)}</b><span class="cht">${hora}</span></div><div class="dct">${corpo}</div></div></div>`;
       }).join('')
       : `<div class="chvazio">${CH.pronto ? (g ? 'Chat novo. Convide alguém e diga oi!' : 'Ninguém falou ainda. Diga oi!') : ''}</div>`;
     fotoPintar(box);
+    imgPintar(box);
     if (box.__aba !== PV.aba) { box.__aba = PV.aba; box.scrollTop = box.scrollHeight; }
     if (noFim) box.scrollTop = box.scrollHeight;
   }
