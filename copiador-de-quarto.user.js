@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.74
+// @version      3.0.75
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.74';
+  const VERSION = '3.0.75';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -659,6 +659,7 @@
         // Ao entrar (ou recarregar) o quarto, nada fica selecionado nem marcando.
         S.lvPick.clear();
         if (S.lajPrev) S.lajPrev.clear(); // as prévias do quarto anterior somem com ele
+        try { npEsquece(); } catch (_) { /* ignorado */ }
         S.lajMode = false;
         try { if (CNA.modo) { CNA.parar = true; if (CNA.modo !== 'colocando') cnaLimpa(); } } catch (_) { /* ignorado */ }
         S.lvSel = null;
@@ -1222,6 +1223,8 @@
     const st = { ws, buf: new Uint8Array(0), chain: Promise.resolve() };
     const nativeSend = ws.send;
     ws.send = function (data) {
+      // 👁 :up negativo: o colocar vira uma prévia só na sua tela, até confirmar
+      if (!ownSend && !npLivre && !S.bloqueado) { try { if (npPega(data, ws) || npClique(data)) return undefined; } catch (e) { console.warn(TAG, e); } }
       if (S.rec) { try { recordOut(data); } catch (_) { /* ignorado */ } }
       if (!S.bloqueado) { try { aprOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cncOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cnaOut(data); } catch (_) { /* ignorado */ } }
       // altura do clique: o colocar espera o :up certo e depois vai para o hotel
@@ -1611,6 +1614,7 @@
   const connected = () => !!S.ws && S.ws.readyState === 1;
 
   let ownSend = false; // o que o próprio script envia nunca vira marcador
+  let npLivre = false; // a prévia do :up negativo confirmou: este colocar vai para o hotel
   function send(header, build) {
     const ws = S.ws;
     if (!ws || ws.readyState !== 1) throw new Error(DISCONNECTED);
@@ -6273,7 +6277,7 @@
         lajotas: { layout: lajotasLayout, put: lajotasPut, height: lajotasHeight, within: lajotasIn, tile: lajTile, setMode: (on) => { S.lajMode = !!on; },
           get previews() { return S.lajPrev; } },
         raros: { ligar: (conf) => rrLigar(conf), desligar: rrDesligar, medir: () => rrMedir(), comprar: (id) => rrCompraUm(id), testar: (conf) => rrTestar(conf), config: rrConfig, abas: rrIndice, fechaAnuncio: rrFechaAnuncio, get state() { return RR; } },
-        construtor: { muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
+        construtor: { previa: { get estado() { return NP.at; }, ok: () => npOk(), nao: () => npEsquece(), move: (x, y) => npMove(x, y), gira: () => npGira(), liga: (on) => npLiga(on) }, muda: (t, d) => cnMuda(t, d), digita: (t, v, agora) => cnDigitou(t, v, agora), desliga: (t) => cnDesliga(t), modo: (on) => cnModo(on), emCima: (on) => { CN.emCima = !!on; if (on) CN.mesma = false; }, mesma: (on) => { CN.mesma = !!on; if (on) CN.emCima = false; }, clique: (on) => { CN.clique = !!on; }, lote: (n) => cncLote(n), area: { seleciona: () => cnaSeleciona(), limpa: () => cnaLimpa(), parar: () => { CNA.parar = true; }, get state() { return CNA; } }, get state() { return CN; }, get compra() { return CNC; } },
         aprender: { toggle: () => aprToggle(), get state() { return APR; }, texto: () => aprTexto(), pilhas: () => aprPilhas() },
         ia: { le: iaLe, executa: (acoes) => { const m = iaMsg('ia', 'teste'); iaExecuta(acoes, m); return m; }, botao: iaBotao, texto: iaTexto, parar: () => acPara('teste'),
           envia: (t) => iaEnviar(t), tempo: acTempo, get assistente() { return ACW; },
@@ -7089,6 +7093,21 @@
     .panel.chatpanel .pvvoz span { color: #f2f3f5; }
     @media (max-width: 520px) { .dcside { width: 132px; } .dcsub { display: none; } }
 
+    /* 👁 prévia do :up negativo */
+    .negprev {
+      position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 4; pointer-events: auto; max-width: calc(100vw - 24px);
+      padding: 8px 12px; border-radius: 12px; background: rgba(22, 25, 39, .96); color: #e4e6ef; border: 1px solid #f5c542;
+      font: 12.5px/1.45 Ubuntu, "Trebuchet MS", Verdana, Arial, sans-serif; text-align: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+    }
+    .negprev[hidden] { display: none; }
+    .negprev b { color: #f5c542; }
+    .negprev .npbts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 6px; }
+    .negprev button { padding: 5px 10px; border: 0; border-radius: 8px; background: #30365a; color: #fff; font-weight: 700; cursor: pointer; text-shadow: none; box-shadow: none; }
+    .negprev button:hover { background: #40487a; }
+    .negprev .npdica { color: #7fe0a3; font-weight: 700; }
+    .negprev button.danger { background: #a12d31; }
+    .negprev button.npoff { background: none; color: #8d93ab; font-weight: 400; text-decoration: underline; }
+
     /* 💎 valor do raro: balão de fala do Habbo em cima do clique, só na sua tela */
     .rvfala {
       position: fixed; transform: translate(-50%, -100%) scale(.85); pointer-events: none;
@@ -7476,6 +7495,7 @@
               <label class="chk"><input type="checkbox" data-o="cnEmCima"> 📐 clicar num mobi põe o :up no topo dele (o próximo mobi vai em cima, apoiado)</label>
               <label class="chk"><input type="checkbox" data-o="cnMesma"> 🎯 clicar num mobi põe o :up na mesma altura dele (o mais usado nas sombras)</label>
               <label class="chk"><input type="checkbox" data-o="cnClique"> 📍 só clicar: o mobi vai na altura do quadrado onde você clicou (sombra em cima de sombra vai 0,1 acima)</label>
+              <label class="chk"><input type="checkbox" data-o="cnPrevia"> 👁 prévia do :up negativo: antes de colocar, mostra só para você como o mobi vai ficar</label>
               <div class="cnupst dim"></div>
             </div>
             <div class="cncard">
@@ -7532,6 +7552,15 @@
           <div class="acst"></div>
           <div class="acdica dim">Atalhos: <b>F8</b> começa e para · <b>Esc</b> para. Só clico no quarto do jogo, nunca em botões ou janelas.
             Para não ficar ligado esquecido, paro sozinho depois de 30 min (cliques a menos de 1 s) ou de 3 horas.</div>
+        </div>
+      </div>
+      <div class="negprev" hidden>
+        <div class="npinfo"></div>
+        <div class="npbts">
+          <button data-a="cnPrevMove" data-d="-1,0" title="mover">↖</button><button data-a="cnPrevMove" data-d="0,-1" title="mover">↗</button><button data-a="cnPrevMove" data-d="0,1" title="mover">↙</button><button data-a="cnPrevMove" data-d="1,0" title="mover">↘</button>
+          <button data-a="cnPrevGira" title="girar">⟳ girar</button>
+          <button class="danger" data-a="cnPrevNao">✖ Cancelar</button>
+          <button class="npoff" data-a="cnPrevDesliga" title="Para ligar de novo: 🧰 Ajudante de construção">desligar prévia</button>
         </div>
       </div>
       <div class="panel chatpanel" hidden>
@@ -7684,6 +7713,8 @@
       toast(CN.emCima ? 'Clique num mobi e o próximo vai em cima dele' : 'Em cima do mobi clicado: desligado'); });
     $('[data-o="cnClique"]').addEventListener('change', (e) => { CN.clique = !!e.target.checked;
       toast(CN.clique ? 'Agora é só clicar para pôr: eu acerto a altura do quadrado' : 'Altura do clique: desligado'); });
+    $('[data-o="cnPrevia"]').addEventListener('change', (e) => { npLiga(e.target.checked);
+      toast(NP.on ? '👁 Prévia do :up negativo ligada' : '👁 Prévia do :up negativo desligada'); });
     $('[data-o="cnMesma"]').addEventListener('change', (e) => { CN.mesma = !!e.target.checked; if (CN.mesma) CN.emCima = false; renderCn();
       toast(CN.mesma ? 'Clique num mobi e o próximo fica na mesma altura dele' : 'Mesma altura do mobi clicado: desligado'); });
     $('.wmcanvas').addEventListener('click', (e) => {
@@ -8152,6 +8183,10 @@
     }
     if (a === 'close') { ui.panel.hidden = true; return; }
     if (a === 'cnFechar') { ui.cnpanel.hidden = true; return; }
+    if (a === 'cnPrevNao') { npEsquece(); return; }
+    if (a === 'cnPrevGira') { npGira(); return; }
+    if (a === 'cnPrevMove') { const [dx, dy] = String(el.dataset.d).split(',').map(Number); npMove(dx, dy); return; }
+    if (a === 'cnPrevDesliga') { npLiga(false); toast('👁 Prévia desligada. Para ligar de novo: 🧰 Ajudante de construção', false, 5000); return; }
     if (a === 'vipFechar') { ui.vippanel.hidden = true; return; }
     if (a === 'autoFechar') { ui.acpanel.hidden = true; renderAc(); return; }
     if (a === 'autoIniciar') { acLeCampos(); acIniciar(); return; }
@@ -10171,6 +10206,130 @@
     });
     return true;
   }
+  // ---- 👁 Prévia do :up negativo (pedido dela): com a altura abaixo de 0 o mobi aparece deslocado na tela e é difícil
+  // saber onde vai ficar. Então o colocar espera: o mobi é desenhado só no jogo de quem está colocando (id que o hotel
+  // nunca usa, nada é mandado) e só vai para o hotel ao confirmar.
+  const NP_KEY = 'copiadorDeQuarto.previaNegativa.v1';
+  const NP = { on: store.get(NP_KEY) !== false, at: null, timer: null, solta: 0 };
+  let npId = 2100000000;
+  const npUp = () => (S.up.mode === 'on' ? S.up.z : !upKnown() && CN.ligado.up ? CN.up : null);
+  const npAltura = (at) => {
+    const piso = tileHeight(S.room.heightmap, at.x, at.y);
+    return at.up == null ? piso : round(macro().placeRel ? piso + at.up : at.up);
+  };
+  function npPega(data, ws) {
+    if (!NP.on || S.room.id == null || (CN.modo && CN.clique) || CNA.modo === 'colocando') return false;
+    const up = npUp();
+    if (!(up < 0)) return false;
+    const tag = Object.prototype.toString.call(data);
+    const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!u8 || u8.length < 8) return false;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    if (dv.getInt16(4) !== OUT.PLACE) return false;
+    const m = /^(\d+) (-?\d+) (-?\d+) (\d+)$/.exec(new TextDecoder().decode(u8.subarray(8, 8 + dv.getUint16(6))).trim());
+    if (!m) return false; // mobi de parede
+    const [id, x, y, rot] = m.slice(1).map(Number);
+    const antes = NP.at;
+    // clicou de novo no mesmo lugar, com o mesmo mobi: confirma
+    if (antes && antes.x === x && antes.y === y && (antes.id === id || (antes.sprite != null && antes.sprite === CNC.inv.get(id)))) { npOk(); return true; }
+    npEsquece();
+    const at = { id, x, y, rot, up, ws, sprite: CNC.inv.get(id), fake: null, t: Date.now() };
+    NP.at = at;
+    if (at.sprite != null) npDesenha();
+    else npAcha(at);
+    npVigia();
+    return true;
+  }
+  // Com a prévia na tela, o clique no jogo decide: em cima dela (no mobi, no quadrado dele ou onde ele aparece) coloca
+  // de verdade; em outro quadrado, leva a prévia para lá. O boneco não anda. Um clique num mobi manda 2 pacotes, por
+  // isso a pausa curta depois de cada um.
+  function npClique(data) {
+    const at = NP.at && NP.at.sprite != null ? NP.at : null;
+    if (!at && Date.now() - NP.solta > 300) return false;
+    const tag = Object.prototype.toString.call(data);
+    const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!u8 || u8.length < 10) return false;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const h = dv.getInt16(4);
+    const eFalso = (h === 355 || h === OUT.USE) && dv.getInt32(6) >= 2100000000;
+    const p = eFalso ? null : h === OUT.USE ? null : walkOf(data) || tapOf(data);
+    if (!eFalso && !p) return false;
+    if (!at || Date.now() - at.t < 300) return true;
+    const d = Math.round(tileHeight(S.room.heightmap, at.x, at.y) - npAltura(at));
+    if (eFalso || (p.x === at.x && p.y === at.y) || (p.x === at.x + d && p.y === at.y + d)) { NP.solta = Date.now(); npOk(); return true; }
+    if (!isVoid(p.x, p.y)) { at.x = p.x; at.y = p.y; at.t = Date.now(); npDesenha(); }
+    return true;
+  }
+  // ainda não sei que mobi é: leio o inventário (sem achar, coloca direto, como sempre)
+  async function npAcha(at) {
+    await cncCarrega(true);
+    if (NP.at !== at) return;
+    at.sprite = CNC.inv.get(at.id);
+    if (at.sprite != null) { npDesenha(); return; }
+    npOk();
+    toast('Não consegui mostrar a prévia desse mobi: coloquei direto', true);
+  }
+  function npApaga(at) {
+    if (at.fake == null) return;
+    const id = at.fake;
+    at.fake = null;
+    toClient(encodePacket(2703, (w) => w.str(String(id)).bool(false).int(0).int(0)));
+  }
+  function npDesenha() {
+    const at = NP.at;
+    if (!at || at.sprite == null) return;
+    npApaga(at);
+    at.fake = npId++;
+    toClient(encodePacket(1534, (w) => w.int(at.fake).int(at.sprite).int(at.x).int(at.y).int(at.rot).str(String(npAltura(at))).str('0').int(0)
+      .int(0).str('').int(-1).int(0).int(S.me ? S.me.id || 0 : 0).str(S.me ? S.me.name || '' : '')));
+    npRender();
+  }
+  // enquanto a prévia está na tela, acompanha o :up
+  function npVigia() {
+    clearTimeout(NP.timer);
+    if (!NP.at) return;
+    const up = npUp();
+    if (up !== NP.at.up) { NP.at.up = up; npDesenha(); }
+    NP.timer = setTimeout(npVigia, 250);
+  }
+  function npEsquece() {
+    const at = NP.at;
+    clearTimeout(NP.timer);
+    NP.at = null;
+    if (at) npApaga(at);
+    npRender();
+  }
+  function npOk() {
+    const at = NP.at;
+    if (!at) return;
+    npEsquece();
+    if (at.ws !== S.ws || at.ws.readyState !== 1) { toast('Sem conexão com o jogo', true); return; }
+    npLivre = true;
+    try { at.ws.send(encodePacket(OUT.PLACE, (w) => w.str(`${at.id} ${at.x} ${at.y} ${at.rot}`)).buffer); } finally { npLivre = false; }
+  }
+  function npMove(dx, dy) {
+    const at = NP.at;
+    if (!at || isVoid(at.x + dx, at.y + dy)) return;
+    at.x += dx; at.y += dy;
+    npDesenha();
+  }
+  function npGira() { if (NP.at) { NP.at.rot = (NP.at.rot + 2) % 8; npDesenha(); } }
+  function npLiga(on) {
+    NP.on = !!on;
+    store.set(NP_KEY, NP.on);
+    if (!NP.on) npEsquece();
+    renderCn();
+  }
+  function npRender() {
+    const el = ui && ui.root.querySelector('.negprev');
+    if (!el) return;
+    const at = NP.at && NP.at.sprite != null ? NP.at : null;
+    el.hidden = !at;
+    if (!at) return;
+    const z = npAltura(at), d = round(tileHeight(S.room.heightmap, at.x, at.y) - z);
+    el.querySelector('.npinfo').innerHTML = `<b>👁 Prévia de ${esc(cncNome(at.sprite))}</b> · só você está vendo<br>` +
+      `altura <b>${esc(z)}</b> · quadrado x=${at.x} y=${at.y}${d > 0 ? ` (na tela aparece perto de x=${round(at.x + d)} y=${round(at.y + d)})` : ''}<br><span class="npdica">👆 Clique nele para colocar · clique em outro quadrado para mudar de lugar</span>`;
+  }
   // ---- Preencher área (pedido dela): 2 cliques no chão marcam os cantos da área, ela põe 1 mobi e o ajudante põe o
   // mesmo mobi em todos os outros quadrados, em linhas retas, no mesmo :up e no mesmo giro (o :up do Habblet vale
   // para os próximos mobis colocados). Falta mobi no inventário: pergunta antes de comprar.
@@ -10359,6 +10518,7 @@
     $('[data-o="cnEmCima"]').checked = CN.emCima;
     $('[data-o="cnMesma"]').checked = CN.mesma;
     $('[data-o="cnClique"]').checked = CN.clique;
+    $('[data-o="cnPrevia"]').checked = NP.on;
     $('.cnview').classList.toggle('desligado', !CN.modo);
     {
       const st = $('.cnareast');
