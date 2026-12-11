@@ -5,13 +5,8 @@
   "description": "Assistente de construção, entre outras 30 ferramentas para habblet.",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "CobraTools"
-  },
-  "background": {
-    "service_worker": "background.js"
-  },
+  "action": { "default_popup": "popup.html", "default_title": "CobraTools" },
+  "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
       "matches": ["*://*/*"],
