@@ -3,7 +3,7 @@
 // @namespace    copiador-de-quarto
 // @version      3.0.89
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
-// @match        *://habblet.city/client*
+// @match        https://www.habblet.city/hotel*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
