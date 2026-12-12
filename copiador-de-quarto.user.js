@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.86
+// @version      3.0.87
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,8 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.86';
+  const VERSION = '3.0.87';
+  const SPLASH_URL = 'https://2k9j7y6j2p-source.github.io/copiador-de-quarto/assets/cobratools-mascote-pixel.png';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -651,6 +652,7 @@
     if (/^(roomReady|floor)/.test(kind)) furniIdx = null;
     switch (kind) {
       case 'roomReady':
+        hideGameSplash();
         S.floorObs = { stack: null, units: new Map(), live: new Set(), me: null, pre: null };
         MEXE.clear();
         S.lvCheck = null;
@@ -848,6 +850,23 @@
   // </valores-raros>
   const CONTATO = 'Entrar em contato DC: vinipetter'; // vai em toda mensagem de acesso negado // logo depois das boas-vindas, para quem não tem tudo
   let welcomed = false;
+  let gameSplash = null;
+  let gameSplashTimer = null;
+  function hideGameSplash() {
+    clearTimeout(gameSplashTimer);
+    if (!gameSplash) return;
+    gameSplash.classList.remove('show');
+    setTimeout(() => { if (gameSplash) { gameSplash.remove(); gameSplash = null; } }, 500);
+  }
+  function showGameSplash() {
+    if (gameSplash || !ui || !ui.root || S.room.id != null) return;
+    gameSplash = document.createElement('div');
+    gameSplash.className = 'game-splash';
+    gameSplash.setAttribute('aria-label', 'CobraTools carregando');
+    ui.root.appendChild(gameSplash);
+    requestAnimationFrame(() => { if (gameSplash) gameSplash.classList.add('show'); });
+    gameSplashTimer = setTimeout(hideGameSplash, 12000);
+  }
   function showWelcome() {
     if (welcomed || !S.liberado || S.bloqueado || !ui || !ui.root || typeof document === 'undefined' || !S.me || !S.me.name) return;
     welcomed = true;
@@ -6719,6 +6738,17 @@
     .aprview[hidden] { display: none !important; }
     /* o que já foi ensinado não aparece mais (o aprendido continua guardado e em uso) */
     .lvlearn, [data-a="learnHeight"] { display: none !important; }
+    .game-splash {
+      position: fixed; inset: 0; z-index: 2147483646; pointer-events: none;
+      background-color: #0874bd;
+      background-image: url("${SPLASH_URL}");
+      background-repeat: no-repeat; background-position: center; background-size: contain;
+      opacity: 0; transition: opacity .45s ease;
+    }
+    .game-splash.show { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .game-splash { transition: none; }
+    }
     /* boas-vindas em cima do chat: brilho leve */
     .welcome {
       position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 8px); pointer-events: none; text-align: center;
@@ -7716,6 +7746,7 @@
     W.addEventListener('pointerdown', (e) => { RV.ptr = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
     ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabrv: $('.fabrv'), fabplw: $('.fabplw'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
       tab: 'paste', filter: '', wsub: 'guia', wfilter: '' };
+    showGameSplash();
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
       ui.wpanel.hidden = !ui.wpanel.hidden;
