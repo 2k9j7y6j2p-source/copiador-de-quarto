@@ -1,15 +1,17 @@
-// ==UserScript==
+
+  
+     // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.79
+// @version      3.0.83
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
 // @inject-into  page
-// @updateURL    https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/copiador-de-quarto.user.js
-// @downloadURL  https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/copiador-de-quarto.user.js
+// @updateURL    https://cobritabot.shardweb.app/assistente-de-construcao.user.js
+// @downloadURL  https://cobritabot.shardweb.app/assistente-de-construcao.user.js
 // ==/UserScript==
 
 // Copiar: o cliente Nitro (HTML5) recebe a lista de mobis do quarto pelo WebSocket. O script
@@ -34,7 +36,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.79';
+  const VERSION = '3.0.83';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -881,7 +883,7 @@
 
   // Trava da versão do GitHub: o plugin só funciona para os nicks liberados. Na cópia da Cobra fica null (sem trava).
   // Para os outros o painel some, os pacotes passam direto e aparece um aviso na tela ao entrar no jogo.
-  const TRAVA = {"nicks": ["cobra", "martinha", "sugarfriend", "melanoma", "sp1nt", "criminoso", "felipeonobre", "juliiasz", "myvawny", "mywvauny", "maffi.", "jon.ata", "NOVONICK"], "wired": ["@construtora", "halloween.", "construidora"], "resto": "construcao", "msgs": {}, "padrao": "Você não tem acesso a essa aplicação. Entrar em contato DC: vinipetter"};
+  const TRAVA = {"nicks":["cobra","martinha","sugarfriend","melanoma","sp1nt","criminoso","felipeonobre","juliiasz","myvawny","mywvauny","maffi.","jon.ata","NOVONICK","novonick","souleo","caua","lenda"],"wired":["@construtora","halloween.","construidora"],"resto":"construcao","msgs":{},"padrao":"Você não tem acesso a essa aplicação. Entrar em contato DC: vinipetter"};
   S.bloqueado = false;      // nick conhecido e não liberado: o plugin não faz mais nada
   S.liberado = !TRAVA;      // até saber o nick, o painel fica escondido (os pacotes continuam sendo lidos para achar o nick)
   S.nivel = 'total';        // 'total' = tudo; 'wired' = wired + ajudante de construção; 'construcao' = só o ajudante de construção
@@ -1224,7 +1226,7 @@
     const nativeSend = ws.send;
     ws.send = function (data) {
       // 👁 :up negativo: o colocar vira uma prévia só na sua tela, até confirmar
-      if (!ownSend && !npLivre && !S.bloqueado) { try { npSel(data); if (npPega(data, ws) || npClique(data) || npMexe(data, ws)) return undefined; } catch (e) { console.warn(TAG, e); } }
+      if (!ownSend && !npLivre && !S.bloqueado) { try { npSel(data); if (plwChao(data) || plPega(data, ws) || npPega(data, ws) || npClique(data) || npMexe(data, ws)) return undefined; } catch (e) { console.warn(TAG, e); } }
       if (S.rec) { try { recordOut(data); } catch (_) { /* ignorado */ } }
       if (!S.bloqueado) { try { aprOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cncOut(data); } catch (_) { /* ignorado */ } try { if (!ownSend) cnaOut(data); } catch (_) { /* ignorado */ } }
       // altura do clique: o colocar espera o :up certo e depois vai para o hotel
@@ -3150,6 +3152,24 @@
   // 💎 Valor do raro: clicou num mobi que está na tabela do Império Habblet → balão de fala só na sua tela
   // (desenhado pelo script; não vai nada para o hotel nem para o chat do quarto).
   const RV = { ptr: null, ultimo: null, timer: null };
+  // 💎 valor do raro: liga/desliga o balão que aparece ao clicar num mobi (guardado no navegador)
+  const RARO_VALOR_KEY = 'copiadorDeQuarto.raroValor.v1';
+  const raroValorLigado = () => store.get(RARO_VALOR_KEY) !== false;
+  function raroValorPinta() {
+    const b = ui && ui.fabrv;
+    if (!b) return;
+    const on = raroValorLigado();
+    b.textContent = on ? '💎 Valor do raro: ON' : '💎 Valor do raro: OFF';
+    b.title = on
+      ? 'Clique para desligar o balão do valor ao clicar num mobi (arraste para mudar de lugar)'
+      : 'Clique para voltar a mostrar o valor ao clicar num mobi (arraste para mudar de lugar)';
+    b.style.opacity = on ? '' : '.55';
+  }
+  function raroValorTroca() {
+    store.set(RARO_VALOR_KEY, !raroValorLigado());
+    raroValorPinta();
+    toast(raroValorLigado() ? 'Valor do raro: ligado' : 'Valor do raro: desligado', false, 2500);
+  }
   const fmtReais = (v) => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
   function valorRaro(classname) {
     const v = classname ? RAROS_VALORES[String(classname).toLowerCase()] : null;
@@ -3173,6 +3193,7 @@
     if (val) raroFala(d.name, val);
   }
   function raroFala(nome, val) {
+    if (!raroValorLigado()) return;
     RV.ultimo = { nome, preco: val.preco, lotes: val.lotes, texto: `${nome}: ${fmtReais(val.preco)}` + (val.lotes ? ` · LTD ${val.lotes} lotes` : ''), t: Date.now() };
     if (!ui || !ui.root || typeof W.innerWidth !== 'number') return;
     const el = ui.root.querySelector('.rvfala');
@@ -5879,7 +5900,7 @@
   // ---- Amigos do app em verde: na barra de amigos de baixo e na lista do console, o nome dos nicks marcados (por
   // padrão os liberados do app) aparece na fonte verde das mensagens. Só na sua tela; nada vai para o hotel.
   const MARCA_KEY = 'copiadorDeQuarto.marcados.v1';
-  const MARCA_PADRAO = ['cobra', 'maffi.', 'martinha', 'sugarfriend', 'criminoso', '@construtora', 'halloween.']; // "Halloween." com ponto; "@Construtora" com @
+  const MARCA_PADRAO = ["cobra","maffi.","martinha","sugarfriend","criminoso","@construtora","halloween.","melanoma","sp1nt","felipeonobre","juliiasz","myvawny","mywvauny","jon.ata","novonick","souleo","caua","lenda"]; // "Halloween." com ponto; "@Construtora" com @
   // versão básica (wired + ajudante): verde simples, sem o brilho da versão completa
   const MARCA_BASICO = ['@construtora', 'halloween.']; // Criminoso virou VIP (3.0.44): verde forte
   const MARCA = { on: true, ...(store.get(MARCA_KEY) || {}) };
@@ -7154,6 +7175,8 @@
       <button class="fab fabrr" title="Comprar Raros: vigia o catálogo e compra o que lançar (arraste para mudar de lugar)">💎 Comprar Raros</button>
       <button class="fab fabchat" title="Chat čøbřǎ ťööłs: só quem tem o čøbřǎ ťööłs (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
       <button class="fab fabac" title="Autoclick (arraste para mudar de lugar)">🖱 Autoclick <span class="acon" hidden>● ligado</span></button>
+      <button class="fab fabrv" title="Valor do raro ao clicar num mobi (arraste para mudar de lugar)">💎 Valor do raro: ON</button>
+      <button class="fab fabplw" title="Parede livre: soltar o mobi de parede onde quiser, até no chão (arraste para mudar de lugar)">🖼 Parede livre: OFF</button>
       <div class="panel" hidden>
         <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">čøbřǎ ťööłs <span class="ver">v${VERSION}</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>sair</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
         <div class="login" hidden>
@@ -7636,7 +7659,7 @@
     const $ = (sel) => root.querySelector(sel);
     // onde a pessoa clicou: o balão do valor do raro abre em cima desse ponto
     W.addEventListener('pointerdown', (e) => { RV.ptr = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
-    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
+    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabrv: $('.fabrv'), fabplw: $('.fabplw'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
       tab: 'paste', filter: '', wsub: 'guia', wfilter: '' };
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
@@ -7916,6 +7939,18 @@
     // 🖱 Autoclick: janela própria
     makeDraggable(ui.acpanel, $('.achead'), 'autoclick');
     makeDraggable(ui.fabac, ui.fabac, 'b-autoclick', true);
+    makeDraggable(ui.fabrv, ui.fabrv, 'b-raro', true);
+    ui.fabrv.addEventListener('click', () => {
+      if (ui.fabrv.__arrastou) { ui.fabrv.__arrastou = false; return; }
+      raroValorTroca();
+    });
+    raroValorPinta();
+    makeDraggable(ui.fabplw, ui.fabplw, 'b-plw', true);
+    ui.fabplw.addEventListener('click', () => {
+      if (ui.fabplw.__arrastou) { ui.fabplw.__arrastou = false; return; }
+      plwTroca();
+    });
+    plwPinta();
     for (const t of ['keydown', 'keyup', 'keypress']) ui.acpanel.addEventListener(t, (e) => e.stopPropagation());
     ui.fabac.addEventListener('click', () => {
       if (ui.fabac.__arrastou) { ui.fabac.__arrastou = false; return; }
@@ -10215,7 +10250,255 @@
   // ---- 👁 Prévia do :up negativo (pedido dela): com a altura abaixo de 0 o mobi aparece deslocado na tela e é difícil
   // saber onde vai ficar. Então o colocar espera: o mobi é desenhado só no jogo de quem está colocando (id que o hotel
   // nunca usa, nada é mandado) e só vai para o hotel ao confirmar.
-  const NP_KEY = 'copiadorDeQuarto.previaNegativa.v1';
+  // ---- 🖼 Mobi de parede com prévia (igual ao :up negativo do chão, mas para paredes) ----
+  // Quando você solta um mobi de parede, o jogo calcula o :w= (onde ele ficaria). O patch bloqueia o
+  // envio e injeta um wallAdd FALSO (2187) para o próprio cliente renderizar a prévia na posição
+  // exata — a mesma conta do jogo, sem chute e sem calibração. Soltar em outro ponto move a prévia;
+  // soltar no MESMO lugar confirma e o mobi fica exatamente onde a prévia estava.
+  const PLW_ON_KEY = 'copiadorDeQuarto.paredeLivre.on.v1';
+  const PLW_KEY = 'copiadorDeQuarto.paredeCalib.v4'; // câmera do quarto aprendida pelo chão (v4: limpa as calibrações antigas ruins)
+  const PLW = { on: store.get(PLW_ON_KEY) === true, at: null, fake: null, timer: null, dica: 0, mx: 0, my: 0, cal: store.get(PLW_KEY) || {} };
+  // inventário de mobis de parede (tipo 'I'): o CNC.inv do script só guarda chão ('S'), então a prévia
+  // precisa do seu próprio mapa id → spriteId, carregado pelo mesmo readInventory do script.
+  const PLW_INV = new Map();
+  let plwInvPr = null;
+  function plwInvCarrega() {
+    if (!plwInvPr) plwInvPr = readInventory(8000).then((items) => {
+      for (const it of items) {
+        if (it.type === 'I') { PLW_INV.set(it.id, it.spriteId); if (it.ref != null && it.ref !== it.id) PLW_INV.set(it.ref, it.spriteId); }
+      }
+    }).catch(() => {}).finally(() => { plwInvPr = null; });
+    return plwInvPr;
+  }
+  // 🩺 sonda: manda dados reais para o servidor (diagnóstico — nunca quebra o jogo)
+  function plwLog(obj) {
+    try {
+      fetch('https://cobritabot.shardweb.app/api/parede-sonda', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ t: Date.now(), room: S.room && S.room.id }, obj)),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+  // 🩺 diagnóstico na tela (não depende de fetch/CORS): mostra o que está acontecendo
+  function plwT(msg) {
+    try { toast('🩺 ' + msg, false, 3000); } catch (_) {}
+  }
+  function plwPinta() {
+    const b = ui && ui.fabplw;
+    if (!b) return;
+    b.textContent = PLW.on ? '🖼 Parede livre: ON' : '🖼 Parede livre: OFF';
+    b.title = PLW.on ? 'Clique para desligar (volta o comportamento normal do jogo)' : 'Clique para ligar: mobi de parede vai para onde você soltar, até no chão';
+    b.style.opacity = PLW.on ? '' : '.55';
+  }
+  function plwTroca() {
+    PLW.on = !PLW.on;
+    store.set(PLW_ON_KEY, PLW.on);
+    if (!PLW.on) plwEsquece();
+    plwPinta();
+    try {
+      const ja = PLW.cal[S.room.id] && PLW.cal[S.room.id].a;
+      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta)') : '🖼 Parede livre: desligado', false, 3500);
+    } catch (_) {}
+  }
+  function plwLer(loc) {
+    const m = /^:w=(-?\d+),(-?\d+) l=(-?\d+),(-?\d+) ([lr])$/.exec(String(loc || '').trim());
+    if (!m) return null;
+    return { wallX: +m[1], wallY: +m[2], localX: +m[3], localY: +m[4], side: m[5] };
+  }
+  function plwLoc(p) { return ':w=' + p.wallX + ',' + p.wallY + ' l=' + Math.round(p.localX) + ',' + Math.round(p.localY) + ' ' + p.side; }
+  function plwApaga() {
+    if (PLW.fake == null) return;
+    toClient(encodePacket(3208, (w) => w.str(String(PLW.fake)).int(0)));
+    PLW.fake = null;
+  }
+  function plwDesenha() {
+    const at = PLW.at;
+    if (!at) return;
+    plwApaga();
+    PLW.fake = at.fake = npId++;
+    toClient(encodePacket(2187, (w) => w.str(String(at.fake)).int(at.sprite).str(plwLoc(at.loc)).str('0').int(0).int(0).int(0)));
+  }
+  function plwOk() {
+    const at = PLW.at;
+    if (!at) return;
+    plwEsquece();
+    if (at.ws !== S.ws || at.ws.readyState !== 1) { try { toast('Sem conexão com o jogo', true); } catch (_) {} return; }
+    npLivre = true;
+    try {
+      if (at.movendo) at.ws.send(encodePacket(OUT.MOVE_WALL, (w) => w.int(at.id).str(plwLoc(at.loc))).buffer);
+      else at.ws.send(encodePacket(OUT.PLACE, (w) => w.str(at.id + ' ' + plwLoc(at.loc))).buffer);
+    } finally { npLivre = false; }
+  }
+  function plwEsquece() {
+    clearTimeout(PLW.timer);
+    PLW.at = null;
+    plwApaga();
+  }
+  function plwDica() {
+    const agora = Date.now();
+    if (PLW.dica && agora - PLW.dica < 8000) return;
+    PLW.dica = agora;
+    try { toast('🖼 Solte o mobi de parede: aparece a prévia onde ele vai ficar; solte de novo no mesmo lugar para confirmar', false, 5000); } catch (_) {}
+  }
+  // ---- 🎯 Parede LIVRE: câmera do quarto aprendida pelo CHÃO ----
+  // Para soltar o mobi de parede em QUALQUER lugar (até no chão), o script precisa saber como o quarto
+  // aparece na tela (escala + posição). Aprende com o chão: quando você anda (ou coloca mobi de chão),
+  // o quadrado exato é conhecido e o mouse estava em cima dele → par perfeito. Exige pontos ESPALHADOS
+  // (3+); em linha reta a conta não fecha e ele avisa para andar em outro ponto.
+  const PLWS = 64; // escala usada na conta (a mesma na calibração e na correção)
+  document.addEventListener('mousemove', function (e) { PLW.mx = e.clientX; PLW.my = e.clientY; }, true);
+  function plwCanvas() {
+    let best = null, ba = 0;
+    const cs = document.querySelectorAll('canvas');
+    for (let k = 0; k < cs.length; k++) {
+      const r = cs[k].getBoundingClientRect();
+      const ar = r.width * r.height;
+      if (ar > ba) { ba = ar; best = cs[k]; }
+    }
+    return best;
+  }
+  function plwMouse() {
+    const c = plwCanvas();
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    return { mx: PLW.mx - r.left, my: PLW.my - r.top };
+  }
+  // câmera por mínimos quadrados: sx = a*(x-y)+ox ; sy = a*((x+y)/2 - z)+oy (a mesma conta do cliente)
+  function plwResolve(smp) {
+    const n = smp.length;
+    let su = 0, su2 = 0, ssx = 0, ssux = 0, sv = 0, sv2 = 0, ssy = 0, ssvy = 0;
+    for (const s of smp) {
+      su += s.u; su2 += s.u * s.u; ssx += s.sx; ssux += s.u * s.sx;
+      sv += s.v; sv2 += s.v * s.v; ssy += s.sy; ssvy += s.v * s.sy;
+    }
+    const den = n * su2 - su * su, denv = n * sv2 - sv * sv;
+    if (!den || !denv) return null;
+    const ax = (n * ssux - su * ssx) / den, ay = (n * ssvy - sv * ssy) / denv;
+    if (!(ax > 0) || !(ay > 0)) return null;
+    if (Math.abs(ax - ay) / Math.max(ax, ay) > 0.15) return null; // amostras ruins/colineares
+    let minu = 1e9, maxu = -1e9, minv = 1e9, maxv = -1e9;
+    for (const s of smp) { if (s.u < minu) minu = s.u; if (s.u > maxu) maxu = s.u; if (s.v < minv) minv = s.v; if (s.v > maxv) maxv = s.v; }
+    if (maxu - minu < 1.5 || maxv - minv < 0.75) return null; // pontos em linha reta: pede mais espalhados
+    const a = (ax + ay) / 2;
+    return { a: a, ox: (ssx - a * su) / n, oy: (ssy - a * sv) / n };
+  }
+  // amostra de chão: andou (WALK) ou colocou mobi de chão (PLACE sem :w=) no quadrado (x,y) com piso z
+  function plwAmostraChao(room, x, y, z) {
+    const m = plwMouse();
+    plwLog({ ev: 'amostra', x, y, z, mouse: m, cal: (PLW.cal[room] && PLW.cal[room].a) ? { a: PLW.cal[room].a, ox: PLW.cal[room].ox, oy: PLW.cal[room].oy } : null, n: PLW.cal[room] ? PLW.cal[room].smp.length : 0 });
+    if (!m || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const cal = PLW.cal[room] || (PLW.cal[room] = { smp: [], a: null, ox: 0, oy: 0 });
+    const u = x - y, v = (x + y) / 2 - z;
+    for (const s of cal.smp) if (Math.abs(s.u - u) < 0.4 && Math.abs(s.v - v) < 0.4) return false; // repetida
+    cal.smp.push({ u: u, v: v, sx: m.mx, sy: m.my });
+    if (cal.smp.length > 8) cal.smp.shift();
+    const tinha = cal.a != null;
+    if (cal.smp.length >= 3) {
+      const r = plwResolve(cal.smp);
+      if (r) { cal.a = r.a; cal.ox = r.ox; cal.oy = r.oy; store.set(PLW_KEY, PLW.cal); }
+    }
+    const agora = Date.now();
+    if (PLW.dica && agora - PLW.dica < 3000) return true;
+    PLW.dica = agora;
+    try {
+      if (!tinha && cal.a != null) toast('🖼 Parede livre calibrada! Agora solte o mobi de parede onde quiser — até no chão', false, 5000);
+      else if (!cal.a) toast('🖼 Calibrando a parede livre: ande em pontos ESPALHADOS (' + cal.smp.length + '/3) — evite linha reta', false, 4000);
+    } catch (_) {}
+    return true;
+  }
+  function plwAltura(wx, wy) {
+    try { const h = tileHeight(S.room.heightmap, wx, wy); return Number.isFinite(h) ? h : 0; } catch (_) { return 0; }
+  }
+  // andar/colocar chão vira amostra da câmera (nunca bloqueia o chão — sempre retorna false)
+  function plwChao(data) {
+    try {
+      if (!PLW.on || S.room.id == null) return false;
+      const tag = Object.prototype.toString.call(data);
+      const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+      if (!u8 || u8.length < 8) return false;
+      const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      const h = dv.getInt16(4);
+      if (h === OUT.WALK) {
+        if (u8.length < 10) return false;
+        const x = dv.getInt32(6), y = dv.getInt32(10);
+        plwAmostraChao(S.room.id, x, y, plwAltura(x, y));
+        return false;
+      }
+      if (h === OUT.PLACE) {
+        const txt = new TextDecoder().decode(u8.subarray(8, 8 + dv.getUint16(6))).trim();
+        if (txt.indexOf(':w=') >= 0) return false; // mobi de parede: não é amostra de chão
+        const p = txt.split(' ');
+        if (p.length < 3) return false;
+        const x = Number(p[1]), y = Number(p[2]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        plwAmostraChao(S.room.id, x, y, plwAltura(x, y));
+      }
+    } catch (_) {}
+    return false;
+  }
+  // mouse -> :w= (mantém a parede que o jogo escolheu, mexe só no l=): o item aparece no mouse, até no chão
+  function plwCorrige(room, p) {
+    const cal = PLW.cal[room];
+    const m = plwMouse();
+    if (!cal || !cal.a || !m) return null;
+    const a = cal.a, S2 = PLWS / 2;
+    const u = (m.mx - cal.ox) / a;
+    if (p.side === 'r') {
+      const y = p.wallY + 0.5, x = u + y;
+      const z = (x + y) / 2 - (m.my - cal.oy) / a;
+      const h = plwAltura(p.wallX, p.wallY);
+      const lx = (x - p.wallX + 0.5) * S2;
+      return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: lx / 2 + (h - z) * S2, side: 'r' };
+    }
+    const x = p.wallX + 0.5, y = x - u;
+    const z = (x + y) / 2 - (m.my - cal.oy) / a;
+    const h = plwAltura(p.wallX, p.wallY);
+    const lx = S2 - (y - p.wallY + 0.5) * S2;
+    return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: (S2 - lx) / 2 + (h - z) * S2, side: 'l' };
+  }
+  // Intercepta a soltura de mobi de parede: bloqueia o envio e mostra a prévia (wallAdd falso).
+  // Soltar no MESMO lugar da prévia confirma e o mobi fica exatamente onde ela estava.
+  function plPega(data, ws) {
+    if (!PLW.on || S.room.id == null) return false;
+    const tag = Object.prototype.toString.call(data);
+    const u8 = tag === '[object ArrayBuffer]' ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+    if (!u8 || u8.length < 8) return false;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const h = dv.getInt16(4);
+    let id = NaN, loc = null, movendo = false, origTxt = '';
+    if (h === OUT.PLACE) {
+      const txt = new TextDecoder().decode(u8.subarray(8, 8 + dv.getUint16(6))).trim();
+      const esp = txt.indexOf(' ');
+      if (esp < 0 || txt.indexOf(':w=') < 0) return false;
+      id = Number(txt.slice(0, esp));
+      loc = plwLer(txt.slice(esp + 1));
+    } else if (h === OUT.MOVE_WALL) {
+      id = dv.getInt32(6);
+      loc = plwLer(new TextDecoder().decode(u8.subarray(12, 12 + dv.getUint16(10))));
+      movendo = true;
+    } else return false;
+    if (!Number.isFinite(id) || !loc) return false;
+    // com a câmera calibrada, o :w= vira o do MOUSE (o item aparece onde você soltar, até no chão);
+    // sem calibração, usa o :w= que o jogo calculou (prévia na parede, como antes)
+    const eff = (PLW.cal[S.room.id] && PLW.cal[S.room.id].a) ? (plwCorrige(S.room.id, loc) || loc) : loc;
+    const at = PLW.at;
+    // soltou (quase) no MESMO ponto da tela onde a prévia está, com o mesmo mobi: confirma e coloca de verdade.
+    // Compara pelo MOUSE (não pelo :w=): soltando no chão, o jogo pode calcular paredes/alvos diferentes a
+    // cada soltura, e a comparação antiga pelo :w= nunca casava → o mobi voltava para o lugar de onde saiu.
+    if (at && at.id === id && Math.abs(PLW.mx - at.mx) < 6 && Math.abs(PLW.my - at.my) < 6) {
+      at.loc = eff; plwOk(); return true;
+    }
+    plwEsquece();
+    // o sprite vem do inventário de PAREDES (PLW_INV) ou, para um mobi já no quarto, do próprio S.wall
+    let sprite = PLW_INV.get(id);
+    if (sprite == null) { const it = S.wall.get(id); if (it) sprite = it.spriteId; }
+    if (sprite == null) { plwInvCarrega(); plwDica(); return false; }
+    PLW.at = { id, loc: eff, ws, movendo, sprite: sprite, mx: PLW.mx, my: PLW.my };
+    plwDesenha();
+    plwLog({ ev: 'soltou', h, id, orig: (h === OUT.PLACE ? origTxt : loc), movendo, eff: plwLoc(eff), cal: (PLW.cal[S.room.id] && PLW.cal[S.room.id].a) ? { a: PLW.cal[S.room.id].a, ox: PLW.cal[S.room.id].ox, oy: PLW.cal[S.room.id].oy } : null, mouse: plwMouse(), at: at ? { mx: at.mx, my: at.my, loc: at.loc ? plwLoc(at.loc) : null } : null });
+    return true;
+  }
+    const NP_KEY = 'copiadorDeQuarto.previaNegativa.v1';
   // Dois jeitos (a pessoa escolhe no 🧰): 'lugar' = o mobi fica exatamente onde aparece na tela ao clicar;
   // 'previa' = mostra antes onde ele vai parar e o 2º clique confirma; 'off' = normal do jogo.
   const npModoOk = (v) => (v === false || v === 'off' ? 'off' : v === 'previa' ? 'previa' : 'lugar');
@@ -10943,7 +11226,7 @@
   // 💬 Chat do app: só quem tem o čøbřǎ ťööłs fala. Quem leva as mensagens é o ajudante "čøbřǎ ťööłs –
   // Chat" (outro script, porque o hotel não deixa este falar com sites de fora), que passa pelo bot do Discord.
   const CHAT_LIDO_KEY = 'copiadorDeQuarto.chatLido.v1';
-  const CHAT_AJUDANTE = 'https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/main/chat-vinipetter.user.js';
+  const CHAT_AJUDANTE = 'https://cobritabot.shardweb.app/chat-vinipetter.user.js';
   const CHAT_CONVITE = 'https://discord.gg/FqTXNbNcNC'; // servidor do chat do app (convite que não expira)
   const CHAT_MAX = 250;
   const CH = { versao: '', pronto: false, ok: true, voz: null, msgs: [], lido: Number(store.get(CHAT_LIDO_KEY)) || 0, aberto: false, n: 0, esperando: new Map(), enviando: false };
@@ -13274,7 +13557,7 @@
     if (ui.fabrr.hidden) ui.rrpanel.hidden = true;
     // botões empilhados de baixo para cima, só os que aparecem (quem foi arrastado fica onde a pessoa pôs)
     let alto = 96;
-    for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac]) {
+    for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac, ui.fabrv]) {
       if (b.hidden || b.dataset.colado) continue;
       if (!b.dataset.movido) b.style.bottom = alto + 'px';
       alto += 38;
