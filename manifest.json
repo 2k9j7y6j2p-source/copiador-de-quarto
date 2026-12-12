@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CobraTools",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Assistente de construção, entre outras 30 ferramentas para habblet.",
   "permissions": ["storage"],
   "action": {
@@ -13,7 +13,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.habblet.city/hotel*"],
+      "matches": ["*://*/*"],
       "js": ["loader.js"],
       "run_at": "document_start",
       "all_frames": false
