@@ -1,9 +1,9 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.89
+// @version      3.0.90
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
-// @match        https://www.habblet.city/hotel*
+// @match        *://*/*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.89';
+  const VERSION = '3.0.90';
   const SPLASH_URL = 'https://2k9j7y6j2p-source.github.io/copiador-de-quarto/assets/cobratools-mascote-pixel.png';
   setTimeout(() => {
     if (typeof document !== 'undefined' && !S.room.id) {
