@@ -1,15 +1,15 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.1.0
+// @version      3.1.1
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*.habblet.city/*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
 // @inject-into  page
-// @updateURL    https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.0
-// @downloadURL  https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.0
+// @updateURL    https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.1
+// @downloadURL  https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.1
 // ==/UserScript==
 
 // Copiar: o cliente Nitro (HTML5) recebe a lista de mobis do quarto pelo WebSocket. O script
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.1.0';
+  const VERSION = '3.1.1';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -11744,6 +11744,7 @@
   // uma chave secreta e a pessoa a liga ao Discord com /vincular CÓDIGO. Cada chat pode ter um canal de voz privado no Discord.
   const PV_LIDO_KEY = 'copiadorDeQuarto.chatPrivLido.v1';
   const PV_AUTO_GROUP_KEY = 'copiadorDeQuarto.chatGrupoAuto.v1';
+  const PV_AUTO_GROUP_DEFAULT = 585565;
   const PV = {
     conta: undefined, // undefined: ainda não sei · null: não vinculou · { nick }
     codigo: null, grupos: [], aba: 0, form: '', msgs: {}, lido: (() => { try { return JSON.parse(store.get(PV_LIDO_KEY) || '{}') || {}; } catch (_) { return {}; } })(),
@@ -11784,11 +11785,14 @@
   async function pvAutoEntrar() {
     if (PV.autoJoin || !PV.conta || !PV.grupos.length) return;
     PV.autoJoin = true;
-    const salvo = store.get(PV_AUTO_GROUP_KEY);
-    const grupo = Number(salvo) && PV.grupos.find((g) => g.id === Number(salvo))
-      ? PV.grupos.find((g) => g.id === Number(salvo))
-      : PV.grupos[0];
-    if (!grupo) { PV.autoJoin = false; return; }
+    const salvo = Number(store.get(PV_AUTO_GROUP_KEY)) || PV_AUTO_GROUP_DEFAULT;
+    const grupo = PV.grupos.find((g) => g.id === PV_AUTO_GROUP_DEFAULT)
+      || PV.grupos.find((g) => g.id === salvo);
+    if (!grupo) {
+      PV.autoJoin = false;
+      toast('Você ainda não é membro do grupo 585565', true, 5000);
+      return;
+    }
     PV.aba = grupo.id;
     store.set(PV_AUTO_GROUP_KEY, grupo.id);
     CH.aberto = true;
@@ -11841,7 +11845,11 @@
       if (e.status === 200 && e.json) conta = pvLerConta(e.json.conta);
     }
     PV.conta = conta;
-    if (PV.conta) { PV.codigo = null; if (!antes || antes.nick !== PV.conta.nick) await pvGrupos(); }
+    if (PV.conta) {
+      PV.codigo = null;
+      store.set(PV_AUTO_GROUP_KEY, PV_AUTO_GROUP_DEFAULT);
+      if (!antes || antes.nick !== PV.conta.nick) await pvGrupos();
+    }
     renderChat();
   }
   // Buscas da janela (pessoas para convidar / o seu nome no Discord), com uma pausinha enquanto digita.
