@@ -1,15 +1,15 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.1.1
+// @version      3.1.2
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*.habblet.city/*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
 // @inject-into  page
-// @updateURL    https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.1
-// @downloadURL  https://2k9j7y6j2p-source.github.io/copiador-de-quarto/copiador-de-quarto.user.js?v=3.1.1
+// @updateURL    https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/2k9j7y6j2p-source-add-exterior-banana-tools/copiador-de-quarto.user.js?v=3.1.2
+// @downloadURL  https://raw.githubusercontent.com/2k9j7y6j2p-source/copiador-de-quarto/2k9j7y6j2p-source-add-exterior-banana-tools/copiador-de-quarto.user.js?v=3.1.2
 // ==/UserScript==
 
 // Copiar: o cliente Nitro (HTML5) recebe a lista de mobis do quarto pelo WebSocket. O script
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.1.1';
+  const VERSION = '3.1.2';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6842,9 +6842,8 @@
     .cnview { display: flex; flex-direction: column; overflow: auto; flex: 1; border-top: 1px solid var(--line); }
     .cnview > * { flex-shrink: 0; }
     .cnview[hidden] { display: none !important; }
-    /* Ajudante de construção: botão e janela próprios, acima do botão do copiador */
+    /* Construtor: botão e janela próprios, acima do botão do copiador */
     .fab.fabcn { bottom: 134px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-    .fab.fabcnmode { bottom: 210px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
     .panel.cnpanel { top: auto; bottom: 214px; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 238px); }
     /* Wired: botão e janela próprios, fora do copiador (guia, pedir e montar, ler wired do quarto e aprender) */
     .fab.fabw { bottom: 172px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
@@ -6884,9 +6883,6 @@
     .iam .acts button { padding: 3px 9px; border: 1px solid rgba(75, 224, 143, .5); border-radius: 6px; background: rgba(75, 224, 143, .12); color: var(--fg); cursor: pointer; }
     .iast { border-bottom: 1px solid var(--line); }
     .cnpanel .cnview { border-top: 0; padding-bottom: 12px; }
-    .panel.cnmodepanel { top: auto; bottom: 214px; right: 492px; left: auto; width: 250px; max-height: 160px; }
-    .cnmodepanel .cnmodeview { padding: 12px 14px; }
-    .cnmodepanel .cnmodeview label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
     .chatping { margin-right: 4px; color: var(--dc-mute); font-size: 11px; white-space: nowrap; }
     .chatping.bom { color: #55df73; }
     .chatping.med { color: #ffd84d; }
@@ -7417,8 +7413,7 @@
     root.innerHTML = `
       <style>${CSS}</style>
       <button class="fab fabvip" title="V.I.P (arraste para mudar de lugar)"><span class="mkon" hidden>📍 marcando · </span>👑 V.I.P <span class="n">0</span></button>
-      <button class="fab fabcnmode" title="Modo construtor separado (arraste para mudar de lugar)">🧱 Modo construtor: OFF</button>
-      <button class="fab fabcn" title="Ajudante de construção (arraste para mudar de lugar)">🧰 Ajudante de construção</button>
+      <button class="fab fabcn" title="Construtor (arraste para mudar de lugar)">🧱 Construtor</button>
       <button class="fab fabrr" title="Comprar Raros: vigia o catálogo e compra o que lançar (arraste para mudar de lugar)">💎 Comprar Raros</button>
       <button class="fab fabchat" title="Chat čøbřǎ ťööłs: só quem tem o čøbřǎ ťööłs (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
       <button class="fab fabac" title="Autoclick (arraste para mudar de lugar)">🖱 Autoclick <span class="acon" hidden>● ligado</span></button>
@@ -7734,7 +7729,7 @@
         </div>
       </div>
       <div class="panel cnpanel" hidden>
-        <header class="cnhead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">🧰 Ajudante de construção</span><span class="sp"></span><button class="x" data-a="cnFechar" title="Fechar">[x]</button></header>
+        <header class="cnhead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">🧱 Construtor</span><span class="sp"></span><button class="x" data-a="cnFechar" title="Fechar">[x]</button></header>
           <div class="cnview">
             <div class="cntabs">
               <button data-a="cnTab" data-cntab="ajudante" aria-selected="true">🧰 Ajudante</button>
@@ -7742,6 +7737,15 @@
             </div>
             <div class="lvpad"><span class="dim">Mude o número e eu mando o comando no jogo por você: nada de digitar.
               Use ▲ ▼, digite o número ou as setinhas do teclado.</span></div>
+            <div class="cncard cnmode">
+              <div class="verdinho"><b>🧱 Modo construtor</b></div>
+              <label class="chk verdinho"><input type="checkbox" data-o="cnModo"> <b>Modo construtor ligado</b></label>
+              <div class="dim">Controla altura, estado, giro e compra automática.</div>
+              <div class="cnrow"><label>Comprar ao acabar
+                <input type="number" data-o="cnLote" value="50" step="1" min="0" max="500" title="0 = não comprar"> unidades
+              </label></div>
+              <div class="cncompra dim"></div>
+            </div>
             <div class="cncard cnlaunch">
               <div class="verdinho"><b>🚀 Abrir ferramentas</b> <span class="dim">Atalhos rápidos no mesmo estilo do painel</span></div>
               <div class="cnquick">
@@ -7826,17 +7830,6 @@
               <div class="pergout"></div>
             </div>
           </div>
-      </div>
-      <div class="panel cnmodepanel" hidden>
-        <header class="cnmodehead"><span class="hd">🧱 Modo construtor</span><span class="sp"></span><button class="x" data-a="cnModeFechar" title="Fechar">[x]</button></header>
-        <div class="cnmodeview">
-          <label class="chk verdinho"><input type="checkbox" data-o="cnModo"> <b>Modo construtor ligado</b></label>
-          <div class="dim" style="margin-top:6px">Controla altura, estado, giro e compra automática sem misturar este modo com os outros menus.</div>
-          <label style="display:block;margin-top:8px">Comprar ao acabar
-            <input type="number" data-o="cnLote" value="50" step="1" min="0" max="500" title="0 = não comprar"> unidades
-          </label>
-          <div class="cncompra dim" style="margin-top:6px"></div>
-        </div>
       </div>
       <div class="acmks"></div>
       <div class="panel acpanel" hidden>
@@ -7948,7 +7941,7 @@
     const $ = (sel) => root.querySelector(sel);
     // onde a pessoa clicou: o balão do valor do raro abre em cima desse ponto
     W.addEventListener('pointerdown', (e) => { RV.ptr = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
-    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabrv: $('.fabrv'), fabplw: $('.fabplw'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabcnmode: $('.fabcnmode'), cnmodepanel: $('.cnmodepanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
+    ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabrv: $('.fabrv'), fabplw: $('.fabplw'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
       tab: 'paste', filter: '', wsub: 'guia', wfilter: '', cntab: 'ajudante', cnbSearch: '', cnbCat: '' };
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
@@ -7962,12 +7955,6 @@
       if (ui.fabcn.__arrastou) { ui.fabcn.__arrastou = false; return; }
       ui.cnpanel.hidden = !ui.cnpanel.hidden;
       if (!ui.cnpanel.hidden) root.appendChild(ui.cnpanel); // fica por cima do painel do copiador
-      renderCn();
-    });
-    ui.fabcnmode.addEventListener('click', () => {
-      if (ui.fabcnmode.__arrastou) { ui.fabcnmode.__arrastou = false; return; }
-      ui.cnmodepanel.hidden = !ui.cnmodepanel.hidden;
-      if (!ui.cnmodepanel.hidden) root.appendChild(ui.cnmodepanel);
       renderCn();
     });
     for (const t of ['keydown', 'keyup', 'keypress']) ui.cnpanel.addEventListener(t, (e) => e.stopPropagation());
@@ -8237,7 +8224,6 @@
     makeDraggable(ui.wpanel, $('.whead'), 'wired');
     makeDraggable(ui.fab, ui.fab, 'b-copiador', true);
     makeDraggable(ui.fabcn, ui.fabcn, 'b-ajudante', true);
-    makeDraggable(ui.fabcnmode, ui.fabcnmode, 'b-modo-construtor', true);
     makeDraggable(ui.fabrr, ui.fabrr, 'b-raros', true);
     makeDraggable(ui.fabw, ui.fabw, 'b-wired', true);
     makeDraggable(ui.fabchat, ui.fabchat, 'b-chat', true);
@@ -8763,7 +8749,6 @@
     if (a === 'cnAreaSel') { cnaSeleciona(); return; }
     if (a === 'cnAreaLimpa') { if (CNA.modo === 'colocando') CNA.parar = true; else cnaLimpa(); return; }
     if (a === 'cnAreaPara') { CNA.parar = true; toast('Parando…'); return; }
-    if (a === 'cnModeFechar') { ui.cnmodepanel.hidden = true; return; }
     if (a === 'cnTab') {
       ui.cntab = el.dataset.cntab === 'comandos' ? 'comandos' : 'ajudante';
       const view = ui.root.querySelector('.cnview');
@@ -11362,10 +11347,6 @@
     const $ = (q) => ui.root.querySelector(q);
     const view = $('.cnview');
     if (view) view.dataset.cntab = ui.cntab || 'ajudante';
-    if (ui.fabcnmode) {
-      ui.fabcnmode.textContent = CN.modo ? '🧱 Modo construtor: ON' : '🧱 Modo construtor: OFF';
-      ui.fabcnmode.style.opacity = CN.modo ? '' : '.55';
-    }
     ui.root.querySelectorAll('.cntabs [data-a="cnTab"]').forEach((b) =>
       b.setAttribute('aria-selected', String(b.dataset.cntab === (ui.cntab || 'ajudante'))));
     $('[data-o="cnModo"]').checked = CN.modo;
@@ -11743,12 +11724,10 @@
   // 🔒 Chats privados: só quem a pessoa convidar (pelo nick do jogo) vê. Para o bot saber quem é quem, o ajudante guarda
   // uma chave secreta e a pessoa a liga ao Discord com /vincular CÓDIGO. Cada chat pode ter um canal de voz privado no Discord.
   const PV_LIDO_KEY = 'copiadorDeQuarto.chatPrivLido.v1';
-  const PV_AUTO_GROUP_KEY = 'copiadorDeQuarto.chatGrupoAuto.v1';
-  const PV_AUTO_GROUP_DEFAULT = 585565;
   const PV = {
     conta: undefined, // undefined: ainda não sei · null: não vinculou · { nick }
     codigo: null, grupos: [], aba: 0, form: '', msgs: {}, lido: (() => { try { return JSON.parse(store.get(PV_LIDO_KEY) || '{}') || {}; } catch (_) { return {}; } })(),
-    esperando: new Map(), n: 0, timer: null, tick: 0, velho: false, sel: new Set(), pessoas: null, ping: null, autoJoin: false,
+    esperando: new Map(), n: 0, timer: null, tick: 0, velho: false, sel: new Set(), pessoas: null, ping: null,
   };
   const PV_ERROS = {
     nao_vinculado: 'Essa pessoa ainda não abriu o 💬 Chat čøbřǎ ťööłs. Peça para ela abrir uma vez e tente de novo',
@@ -11781,21 +11760,6 @@
     const t = performance.now();
     const r = await pvPedir('GET', '/app-chat/pessoas', null, 5000);
     PV.ping = r.status ? Math.max(1, Math.round(performance.now() - t)) : null;
-  }
-  async function pvAutoEntrar() {
-    if (PV.autoJoin || !PV.conta || !PV.grupos.length) return;
-    PV.autoJoin = true;
-    const salvo = Number(store.get(PV_AUTO_GROUP_KEY)) || PV_AUTO_GROUP_DEFAULT;
-    const grupo = PV.grupos.find((g) => g.id === PV_AUTO_GROUP_DEFAULT)
-      || PV.grupos.find((g) => g.id === salvo);
-    if (!grupo) {
-      PV.autoJoin = false;
-      toast('Você ainda não é membro do grupo 585565', true, 5000);
-      return;
-    }
-    PV.aba = grupo.id;
-    store.set(PV_AUTO_GROUP_KEY, grupo.id);
-    CH.aberto = true;
   }
   const pvErro = (r) => PV_ERROS[r.json && r.json.erro] || (r.status ? `Não deu certo agora (${(r.json && r.json.erro) || 'http ' + r.status})` : 'Sem conexão com o chat agora');
   const pvPode = () => CH.pronto && (PV.respondeu || versaoMin(CH.versao, '1.2.0'));
@@ -11847,7 +11811,6 @@
     PV.conta = conta;
     if (PV.conta) {
       PV.codigo = null;
-      store.set(PV_AUTO_GROUP_KEY, PV_AUTO_GROUP_DEFAULT);
       if (!antes || antes.nick !== PV.conta.nick) await pvGrupos();
     }
     renderChat();
@@ -11884,7 +11847,6 @@
       vozApp: g.vozApp && Number.isInteger(g.vozApp.total) ? { total: g.vozApp.total, nomes: (Array.isArray(g.vozApp.nomes) ? g.vozApp.nomes : []).map(String).slice(0, 12) } : null,
     }));
     if (PV.aba && !PV.grupos.some((g) => g.id === PV.aba)) PV.aba = 0;
-    await pvAutoEntrar();
     await pvPing();
     renderChat();
   }
@@ -14008,7 +13970,7 @@
     if (ui.fabrr.hidden) ui.rrpanel.hidden = true;
     // botões empilhados de baixo para cima, só os que aparecem (quem foi arrastado fica onde a pessoa pôs)
     let alto = 96;
-    for (const b of [ui.fab, ui.fabcn, ui.fabcnmode, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac, ui.fabrv]) {
+    for (const b of [ui.fab, ui.fabcn, ui.fabw, ui.fabrr, ui.fabchat, ui.fabac, ui.fabrv]) {
       if (b.hidden || b.dataset.colado) continue;
       if (!b.dataset.movido) b.style.bottom = alto + 'px';
       alto += 38;
