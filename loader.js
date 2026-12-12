@@ -1,7 +1,7 @@
 // Injeta o userscript no contexto da página (equivalente ao @inject-into page do Tampermonkey).
 // Corre em document_start, antes de a página abrir o WebSocket do jogo.
 (() => {
-  const src = chrome.runtime.getURL('assistente-de-construcao-core.user.js');
+  const src = chrome.runtime.getURL('copiador-de-quarto.user.js');
   if (document.querySelector(`script[data-cobratools="${src}"]`)) return;
 
   const script = document.createElement('script');

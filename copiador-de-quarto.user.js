@@ -6677,6 +6677,9 @@
     .iast { border-bottom: 1px solid var(--line); }
     .cnpanel .cnview { border-top: 0; padding-bottom: 12px; }
     .cncard { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+    .cnquick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-top: 8px; }
+    .cnquick button { min-height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg2); color: var(--fg); cursor: pointer; }
+    .cnquick button:hover { background: rgba(75, 224, 143, .14); border-color: rgba(75, 224, 143, .5); color: #fff; }
     .cnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0 4px; }
     .cnview.desligado .cncard:not(.cnmodo) { opacity: .45; }
     .cnrow button { padding: 5px 11px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); min-width: 34px; }
@@ -7490,6 +7493,17 @@
           <div class="cnview">
             <div class="lvpad"><span class="dim">Mude o número e eu mando o comando no jogo por você: nada de digitar.
               Use ▲ ▼, digite o número ou as setinhas do teclado.</span></div>
+            <div class="cncard cnlaunch">
+              <div class="verdinho"><b>🚀 Abrir ferramentas</b> <span class="dim">Atalhos rápidos no mesmo estilo do painel</span></div>
+              <div class="cnquick">
+                <button data-a="cnAbrirConstrucoes">🧱 Construções</button>
+                <button data-a="cnAbrirPiso">🟫 Piso</button>
+                <button data-a="cnAbrirCatalogo">🛒 Catálogo</button>
+                <button data-a="cnAbrirParede">🖼 Parede</button>
+                <button data-a="cnAbrirFloor">🗺 Floor</button>
+                <button data-a="cnAbrirWired">⚡ Wired</button>
+              </div>
+            </div>
             <div class="cncard cnmodo">
               <label class="chk verdinho"><input type="checkbox" data-o="cnModo"> <b>Modo construtor ligado</b></label>
               <div class="dim" style="padding-top:4px">Ligado: as ferramentas abaixo funcionam e, quando o mobi que você está colocando acabar,
@@ -8425,6 +8439,24 @@
     if (a === 'cnAreaSel') { cnaSeleciona(); return; }
     if (a === 'cnAreaLimpa') { if (CNA.modo === 'colocando') CNA.parar = true; else cnaLimpa(); return; }
     if (a === 'cnAreaPara') { CNA.parar = true; toast('Parando…'); return; }
+    if (a === 'cnAbrirConstrucoes' || a === 'cnAbrirPiso' || a === 'cnAbrirCatalogo' || a === 'cnAbrirParede' || a === 'cnAbrirFloor') {
+      const tab = a === 'cnAbrirConstrucoes' ? 'build'
+        : a === 'cnAbrirPiso' ? 'level'
+          : a === 'cnAbrirCatalogo' ? 'cat'
+            : a === 'cnAbrirParede' ? 'wall'
+              : 'map';
+      ui.tab = tab;
+      ui.panel.hidden = false;
+      ui.root.appendChild(ui.panel);
+      render();
+      return;
+    }
+    if (a === 'cnAbrirWired') {
+      ui.wpanel.hidden = false;
+      ui.root.appendChild(ui.wpanel);
+      renderW();
+      return;
+    }
     if (a === 'cnHideWired') { if (!connected()) { toast('Sem conexão com o jogo', true); return; } send(OUT.CHAT, (w) => w.str(':hidewired').int(0)); lastCommandAt = Date.now(); toast('Mandei :hidewired'); return; }
     if (a === 'aprToggle') { aprToggle(); return; }
     if (a === 'aprAgora') { if (!APR.on) aprToggle(); else { APR.volta = Date.now(); aprPoe(aprWiredIds()); renderApr(); } return; }
