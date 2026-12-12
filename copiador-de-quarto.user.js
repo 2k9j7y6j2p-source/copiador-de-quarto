@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.84
+// @version      3.0.85
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.84';
+  const VERSION = '3.0.85';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -853,11 +853,39 @@
     welcomed = true;
     const el = document.createElement('div');
     el.className = 'welcome';
+    const cobra = document.createElement('div');
+    cobra.className = 'cobra-pixel';
+    cobra.setAttribute('aria-hidden', 'true');
+    cobra.innerHTML = `
+      <svg viewBox="0 0 96 96" shape-rendering="crispEdges" role="presentation">
+        <rect x="16" y="64" width="48" height="16" fill="#1f7a3a"/>
+        <rect x="24" y="56" width="56" height="16" fill="#2fa34f"/>
+        <rect x="32" y="48" width="48" height="16" fill="#3bc95c"/>
+        <rect x="40" y="40" width="32" height="16" fill="#2fa34f"/>
+        <rect x="48" y="32" width="24" height="16" fill="#3bc95c"/>
+        <rect x="32" y="24" width="48" height="16" fill="#238d43"/>
+        <rect x="24" y="16" width="40" height="16" fill="#3bc95c"/>
+        <rect x="16" y="24" width="24" height="16" fill="#1f7a3a"/>
+        <rect x="24" y="32" width="16" height="16" fill="#55df73"/>
+        <rect x="56" y="16" width="16" height="16" fill="#55df73"/>
+        <rect x="64" y="24" width="16" height="16" fill="#238d43"/>
+        <rect x="32" y="16" width="8" height="8" fill="#d7ffd6"/>
+        <rect x="56" y="16" width="8" height="8" fill="#d7ffd6"/>
+        <rect x="36" y="20" width="8" height="8" fill="#112816"/>
+        <rect x="52" y="20" width="8" height="8" fill="#112816"/>
+        <rect x="40" y="32" width="24" height="8" fill="#17652f"/>
+        <rect x="44" y="36" width="16" height="8" fill="#8ce89a"/>
+        <rect x="52" y="40" width="8" height="24" fill="#17652f"/>
+        <rect x="44" y="56" width="24" height="8" fill="#55df73"/>
+        <rect x="24" y="64" width="16" height="8" fill="#55df73"/>
+        <rect x="8" y="72" width="16" height="8" fill="#17652f"/>
+        <rect x="16" y="80" width="48" height="8" fill="#238d43"/>
+      </svg>`;
     const txt = document.createTextNode('');
     const cur = document.createElement('span');
     cur.className = 'cur';
     cur.textContent = '▌';
-    el.append(txt, cur);
+    el.append(cobra, txt, cur);
     const vip = S.nivel !== 'total' && WELCOME_VIP ? WELCOME_VIP : '';
     const l2 = document.createElement('span');
     l2.className = 'vip';
@@ -6695,10 +6723,25 @@
     .welcome {
       position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 8px); pointer-events: none; text-align: center;
       max-width: calc(100vw - 32px); width: max-content;
-      padding: 7px 16px; border-radius: 999px; background: rgba(4, 12, 7, .78); border: 1px solid rgba(75, 224, 143, .35);
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 16px 7px 8px; border-radius: 999px; background: rgba(4, 12, 7, .78); border: 1px solid rgba(75, 224, 143, .35);
       color: #9cf5c2; font: 600 13px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; letter-spacing: .6px;
       text-shadow: 0 0 3px rgba(75, 224, 143, .45); opacity: 0; transition: opacity .6s, transform .6s;
       animation: welcomeGlow 2.8s ease-in-out infinite;
+    }
+    .welcome .cobra-pixel {
+      width: 48px; height: 48px; flex: 0 0 48px; image-rendering: pixelated;
+      filter: drop-shadow(0 0 5px rgba(75, 224, 143, .7));
+      animation: cobraChega .55s steps(6, end) both, cobraBalanca 1.1s steps(2, end) .55s 3;
+    }
+    .welcome .cobra-pixel svg { width: 100%; height: 100%; display: block; }
+    @keyframes cobraChega {
+      0% { transform: translateX(-18px) scale(.75); opacity: 0; }
+      100% { transform: translateX(0) scale(1); opacity: 1; }
+    }
+    @keyframes cobraBalanca {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-2px) rotate(-3deg); }
     }
     .welcome.show { opacity: 1; transform: translate(-50%, 0); }
     .welcome .cur { animation: blink 1s steps(1) infinite; color: var(--hi); }
@@ -6901,7 +6944,7 @@
     .vipmsg::before, .vipmsg::after { content: '✨'; display: inline-block; margin: 0 8px; animation: hbPisca 1.2s ease-in-out infinite; }
     .vipmsg::after { animation-delay: .6s; }
     @media (prefers-reduced-motion: reduce) {
-      .welcome, .fab.fabvip, .vipmsg, .welcome::before, .welcome::after, .vipmsg::before, .vipmsg::after { animation: none; }
+      .welcome, .welcome .cobra-pixel, .fab.fabvip, .vipmsg, .welcome::before, .welcome::after, .vipmsg::before, .vipmsg::after { animation: none; }
     }
     .vipsub { text-align: center; color: var(--dim); margin-bottom: 10px; }
     .vipt { font-weight: 700; color: var(--hi); margin: 4px 0; }
