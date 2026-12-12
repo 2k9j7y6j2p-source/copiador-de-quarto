@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.93
+// @version      3.0.94
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*.habblet.city/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.93';
+  const VERSION = '3.0.94';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -6869,6 +6869,11 @@
     .cncard { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
     .cnwallfree.ligado { border-color: rgba(75, 224, 143, .55); box-shadow: 0 0 12px rgba(75, 224, 143, .12); }
     .cnbanana { display: flex; flex-direction: column; gap: 6px; }
+    .cntabs { display: flex; gap: 6px; padding: 8px 14px 0; }
+    .cntabs button { flex: 1; border: 1px solid var(--line); border-radius: 7px; background: var(--bg2); color: var(--dim); padding: 7px 8px; cursor: pointer; }
+    .cntabs button[aria-selected="true"] { color: var(--hi); border-color: rgba(75, 224, 143, .55); background: rgba(75, 224, 143, .12); }
+    .cnview[data-cntab="ajudante"] > .cnbanana { display: none; }
+    .cnview[data-cntab="comandos"] > :not(.cntabs):not(.cnbanana) { display: none !important; }
     .cnbsearch, .cnbcat { width: 100%; box-sizing: border-box; }
     .cnblist { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
     .cnbcmd { display: grid; grid-template-columns: minmax(120px, 190px) 1fr auto; align-items: center; gap: 6px;
@@ -7705,6 +7710,10 @@
       <div class="panel cnpanel" hidden>
         <header class="cnhead" title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">🧰 Ajudante de construção</span><span class="sp"></span><button class="x" data-a="cnFechar" title="Fechar">[x]</button></header>
           <div class="cnview">
+            <div class="cntabs">
+              <button data-a="cnTab" data-cntab="ajudante" aria-selected="true">🧰 Ajudante</button>
+              <button data-a="cnTab" data-cntab="comandos" aria-selected="false">⌘ Comandos</button>
+            </div>
             <div class="lvpad"><span class="dim">Mude o número e eu mando o comando no jogo por você: nada de digitar.
               Use ▲ ▼, digite o número ou as setinhas do teclado.</span></div>
             <div class="cncard cnlaunch">
@@ -7724,7 +7733,7 @@
               <div class="cnrow"><button data-a="cnWallFree">ligar / desligar</button><button data-a="cnWallCancel">cancelar prévia</button></div>
             </div>
             <div class="cncard cnbanana">
-              <div class="verdinho"><b>🍌 Comandos Banana</b> <span class="cnbcount dim"></span></div>
+              <div class="verdinho"><b>⌘ Comandos</b> <span class="cnbcount dim"></span></div>
               <input class="cnbsearch" data-o="cnbSearch" placeholder="Buscar comando…" spellcheck="false">
               <select class="cnbcat" data-o="cnbCat"><option value="">Todas as categorias</option></select>
               <div class="cnblist"></div>
@@ -7897,7 +7906,7 @@
     // onde a pessoa clicou: o balão do valor do raro abre em cima desse ponto
     W.addEventListener('pointerdown', (e) => { RV.ptr = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
     ui = { root, host, fab: $('.fab'), panel: $('.panel'), vippanel: $('.vippanel'), fabchat: $('.fabchat'), chatpanel: $('.chatpanel'), fabac: $('.fabac'), acpanel: $('.acpanel'), fabrv: $('.fabrv'), fabplw: $('.fabplw'), fabcn: $('.fabcn'), cnpanel: $('.cnpanel'), fabrr: $('.fabrr'), rrpanel: $('.rrpanel'), fabw: $('.fabw'), wpanel: $('.wpanel'),
-      tab: 'paste', filter: '', wsub: 'guia', wfilter: '', cnbSearch: '', cnbCat: '' };
+      tab: 'paste', filter: '', wsub: 'guia', wfilter: '', cntab: 'ajudante', cnbSearch: '', cnbCat: '' };
     ui.fabw.addEventListener('click', () => {
       if (ui.fabw.__arrastou) { ui.fabw.__arrastou = false; return; }
       ui.wpanel.hidden = !ui.wpanel.hidden;
@@ -8676,6 +8685,15 @@
     if (a === 'cnAreaSel') { cnaSeleciona(); return; }
     if (a === 'cnAreaLimpa') { if (CNA.modo === 'colocando') CNA.parar = true; else cnaLimpa(); return; }
     if (a === 'cnAreaPara') { CNA.parar = true; toast('Parando…'); return; }
+    if (a === 'cnTab') {
+      ui.cntab = el.dataset.cntab === 'comandos' ? 'comandos' : 'ajudante';
+      const view = ui.root.querySelector('.cnview');
+      if (view) view.dataset.cntab = ui.cntab;
+      ui.root.querySelectorAll('.cntabs [data-a="cnTab"]').forEach((b) =>
+        b.setAttribute('aria-selected', String(b.dataset.cntab === ui.cntab)));
+      if (ui.cntab === 'comandos') renderBanana();
+      return;
+    }
     if (a === 'cnAbrirConstrucoes' || a === 'cnAbrirPiso' || a === 'cnAbrirCatalogo' || a === 'cnAbrirParede' || a === 'cnAbrirFloor') {
       const tab = a === 'cnAbrirConstrucoes' ? 'build'
         : a === 'cnAbrirPiso' ? 'level'
@@ -11242,6 +11260,10 @@
     renderPerg();
     renderBanana();
     const $ = (q) => ui.root.querySelector(q);
+    const view = $('.cnview');
+    if (view) view.dataset.cntab = ui.cntab || 'ajudante';
+    ui.root.querySelectorAll('.cntabs [data-a="cnTab"]').forEach((b) =>
+      b.setAttribute('aria-selected', String(b.dataset.cntab === (ui.cntab || 'ajudante'))));
     $('[data-o="cnModo"]').checked = CN.modo;
     { const l = $('[data-o="cnLote"]'); if (l && ui.root.activeElement !== l) l.value = CNC_LOTE; }
     $('[data-o="cnEmCima"]').checked = CN.emCima;
