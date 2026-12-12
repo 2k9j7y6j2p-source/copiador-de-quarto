@@ -1,9 +1,9 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.88
+// @version      3.0.89
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
-// @match        *://*/*
+// @match        *://habblet.city/client*
 // @run-at       document-start
 // @grant        none
 // @sandbox      raw
@@ -34,8 +34,25 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.88';
+  const VERSION = '3.0.89';
   const SPLASH_URL = 'https://2k9j7y6j2p-source.github.io/copiador-de-quarto/assets/cobratools-mascote-pixel.png';
+  setTimeout(() => {
+    if (typeof document !== 'undefined' && !S.room.id) {
+      const parent = document.documentElement || document.body;
+      if (!parent) return;
+      const old = document.getElementById('cobratools-loading-splash');
+      if (old) return;
+      const splash = document.createElement('div');
+      splash.id = 'cobratools-loading-splash';
+      Object.assign(splash.style, {
+        position: 'fixed', inset: '0', zIndex: '2147483647', pointerEvents: 'none',
+        backgroundColor: '#0874bd', backgroundImage: `url("${SPLASH_URL}")`,
+        backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundSize: 'contain',
+      });
+      parent.appendChild(splash);
+      setTimeout(() => splash.remove(), 12000);
+    }
+  }, 0);
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -854,16 +871,30 @@
   let gameSplashTimer = null;
   function hideGameSplash() {
     clearTimeout(gameSplashTimer);
+    document.getElementById('cobratools-loading-splash')?.remove();
     if (!gameSplash) return;
     gameSplash.classList.remove('show');
     setTimeout(() => { if (gameSplash) { gameSplash.remove(); gameSplash = null; } }, 500);
   }
   function showGameSplash() {
-    if (gameSplash || !ui || !ui.root || S.room.id != null) return;
+    if (gameSplash || S.room.id != null) return;
+    const parent = document.documentElement || document.body;
+    if (!parent) {
+      document.addEventListener('DOMContentLoaded', showGameSplash, { once: true });
+      return;
+    }
     gameSplash = document.createElement('div');
     gameSplash.className = 'game-splash';
     gameSplash.setAttribute('aria-label', 'CobraTools carregando');
-    ui.root.appendChild(gameSplash);
+    Object.assign(gameSplash.style, {
+      position: 'fixed', left: '0', top: '0', width: '100vw', height: '100vh',
+      zIndex: '2147483646', pointerEvents: 'none',
+      backgroundColor: '#0874bd',
+      backgroundImage: `url("${SPLASH_URL}")`,
+      backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundSize: 'contain',
+      opacity: '0', transition: 'opacity .25s ease',
+    });
+    parent.appendChild(gameSplash);
     requestAnimationFrame(() => { if (gameSplash) gameSplash.classList.add('show'); });
     gameSplashTimer = setTimeout(hideGameSplash, 12000);
   }
@@ -10403,7 +10434,7 @@
     plwPinta();
     try {
       const ja = PLW.cal[S.room.id] && PLW.cal[S.room.id].a;
-      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão; :up negativo desce a prévia' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta); :up negativo desce a prévia') : '🖼 Parede livre: desligado', false, 3500);
+      toast(PLW.on ? '🖼 Parede livre: ON — mova o mouse para levar a prévia; solte outra vez para confirmar' : '🖼 Parede livre: desligado', false, 3500);
     } catch (_) {}
   }
   function plwLer(loc) {
@@ -10452,7 +10483,19 @@
   // o quadrado exato é conhecido e o mouse estava em cima dele → par perfeito. Exige pontos ESPALHADOS
   // (3+); em linha reta a conta não fecha e ele avisa para andar em outro ponto.
   const PLWS = 64; // escala usada na conta (a mesma na calibração e na correção)
-  document.addEventListener('mousemove', function (e) { PLW.mx = e.clientX; PLW.my = e.clientY; }, true);
+  document.addEventListener('mousemove', function (e) {
+    PLW.mx = e.clientX; PLW.my = e.clientY;
+    if (!PLW.on || !PLW.at) return;
+    const at = PLW.at;
+    const cal = PLW.cal[S.room.id];
+    let eff = null;
+    if (cal && cal.a && at.rawLoc) eff = plwCorrige(S.room.id, at.rawLoc);
+    else if (at.baseLoc) {
+      const dx = e.clientX - at.mx, dy = e.clientY - at.my;
+      eff = { ...at.baseLoc, localX: at.baseLoc.localX + dx / 2, localY: at.baseLoc.localY + dy / 2 };
+    }
+    if (eff) { at.loc = eff; plwDesenha(); }
+  }, true);
   function plwCanvas() {
     let best = null, ba = 0;
     const cs = document.querySelectorAll('canvas');
@@ -10543,34 +10586,21 @@
     return false;
   }
   // mouse -> :w= (mantém a parede que o jogo escolheu, mexe só no l=): o item aparece no mouse, até no chão
-  function plwUp() {
-    if (S.up && S.up.mode === 'on' && Number.isFinite(S.up.z)) return S.up.z;
-    if (CN.ligado && CN.ligado.up && Number.isFinite(CN.up)) return CN.up;
-    return 0;
-  }
-  function plwComUp(p) {
-    const up = plwUp();
-    if (!p || up >= 0) return p;
-    // Sem calibração o cliente usa o localY da parede. A altura negativa desce
-    // a prévia no mesmo sentido do mobi de chão; 32 px por unidade de :up.
-    return { ...p, localY: p.localY - up * (PLWS / 2) };
-  }
   function plwCorrige(room, p) {
     const cal = PLW.cal[room];
     const m = plwMouse();
     if (!cal || !cal.a || !m) return null;
     const a = cal.a, S2 = PLWS / 2;
     const u = (m.mx - cal.ox) / a;
-    const up = plwUp();
     if (p.side === 'r') {
       const y = p.wallY + 0.5, x = u + y;
-      const z = (x + y) / 2 - (m.my - cal.oy) / a + up;
+      const z = (x + y) / 2 - (m.my - cal.oy) / a;
       const h = plwAltura(p.wallX, p.wallY);
       const lx = (x - p.wallX + 0.5) * S2;
       return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: lx / 2 + (h - z) * S2, side: 'r' };
     }
     const x = p.wallX + 0.5, y = x - u;
-    const z = (x + y) / 2 - (m.my - cal.oy) / a + up;
+    const z = (x + y) / 2 - (m.my - cal.oy) / a;
     const h = plwAltura(p.wallX, p.wallY);
     const lx = S2 - (y - p.wallY + 0.5) * S2;
     return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: (S2 - lx) / 2 + (h - z) * S2, side: 'l' };
@@ -10601,7 +10631,7 @@
     // sem calibração, usa o :w= que o jogo calculou (prévia na parede, como antes)
     const eff = (PLW.cal[S.room.id] && PLW.cal[S.room.id].a)
       ? (plwCorrige(S.room.id, loc) || loc)
-      : plwComUp(loc);
+      : loc;
     const at = PLW.at;
     // soltou (quase) no MESMO ponto da tela onde a prévia está, com o mesmo mobi: confirma e coloca de verdade.
     // Compara pelo MOUSE (não pelo :w=): soltando no chão, o jogo pode calcular paredes/alvos diferentes a
@@ -10614,7 +10644,7 @@
     let sprite = PLW_INV.get(id);
     if (sprite == null) { const it = S.wall.get(id); if (it) sprite = it.spriteId; }
     if (sprite == null) { plwInvCarrega(); plwDica(); return false; }
-    PLW.at = { id, loc: eff, ws, movendo, sprite: sprite, mx: PLW.mx, my: PLW.my };
+    PLW.at = { id, loc: eff, rawLoc: loc, baseLoc: eff, ws, movendo, sprite: sprite, mx: PLW.mx, my: PLW.my };
     plwDesenha();
     plwLog({ ev: 'soltou', h, id, orig: (h === OUT.PLACE ? origTxt : loc), movendo, eff: plwLoc(eff), cal: (PLW.cal[S.room.id] && PLW.cal[S.room.id].a) ? { a: PLW.cal[S.room.id].a, ox: PLW.cal[S.room.id].ox, oy: PLW.cal[S.room.id].oy } : null, mouse: plwMouse(), at: at ? { mx: at.mx, my: at.my, loc: at.loc ? plwLoc(at.loc) : null } : null });
     return true;
