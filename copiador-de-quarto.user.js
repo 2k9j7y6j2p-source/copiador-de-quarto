@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.85
+// @version      3.0.86
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.85';
+  const VERSION = '3.0.86';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -10360,7 +10360,9 @@
     const b = ui && ui.fabplw;
     if (!b) return;
     b.textContent = PLW.on ? '🖼 Parede livre: ON' : '🖼 Parede livre: OFF';
-    b.title = PLW.on ? 'Clique para desligar (volta o comportamento normal do jogo)' : 'Clique para ligar: mobi de parede vai para onde você soltar, até no chão';
+    b.title = PLW.on
+      ? 'Clique para desligar (volta o comportamento normal do jogo). Com :up negativo, a prévia acompanha a altura falsa ao mover o mobi'
+      : 'Clique para ligar: mobi de parede vai para onde você soltar, até no chão; use com :up negativo para baixar a prévia';
     b.style.opacity = PLW.on ? '' : '.55';
   }
   function plwTroca() {
@@ -10370,7 +10372,7 @@
     plwPinta();
     try {
       const ja = PLW.cal[S.room.id] && PLW.cal[S.room.id].a;
-      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta)') : '🖼 Parede livre: desligado', false, 3500);
+      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão; :up negativo baixa a prévia' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta)') : '🖼 Parede livre: desligado', false, 3500);
     } catch (_) {}
   }
   function plwLer(loc) {
@@ -10516,15 +10518,17 @@
     if (!cal || !cal.a || !m) return null;
     const a = cal.a, S2 = PLWS / 2;
     const u = (m.mx - cal.ox) / a;
+    const up = (S.up && S.up.mode === 'on' && Number.isFinite(S.up.z)) ? S.up.z
+      : (CN.ligado && CN.ligado.up && Number.isFinite(CN.up)) ? CN.up : 0;
     if (p.side === 'r') {
       const y = p.wallY + 0.5, x = u + y;
-      const z = (x + y) / 2 - (m.my - cal.oy) / a;
+      const z = (x + y) / 2 - (m.my - cal.oy) / a + up;
       const h = plwAltura(p.wallX, p.wallY);
       const lx = (x - p.wallX + 0.5) * S2;
       return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: lx / 2 + (h - z) * S2, side: 'r' };
     }
     const x = p.wallX + 0.5, y = x - u;
-    const z = (x + y) / 2 - (m.my - cal.oy) / a;
+    const z = (x + y) / 2 - (m.my - cal.oy) / a + up;
     const h = plwAltura(p.wallX, p.wallY);
     const lx = S2 - (y - p.wallY + 0.5) * S2;
     return { wallX: p.wallX, wallY: p.wallY, localX: lx, localY: (S2 - lx) / 2 + (h - z) * S2, side: 'l' };
