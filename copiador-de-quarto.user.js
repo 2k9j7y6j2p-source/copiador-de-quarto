@@ -1,5 +1,3 @@
-
-  
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
