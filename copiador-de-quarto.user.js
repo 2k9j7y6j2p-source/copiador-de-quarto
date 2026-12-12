@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.87
+// @version      3.0.88
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.87';
+  const VERSION = '3.0.88';
   const SPLASH_URL = 'https://2k9j7y6j2p-source.github.io/copiador-de-quarto/assets/cobratools-mascote-pixel.png';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
@@ -10403,7 +10403,7 @@
     plwPinta();
     try {
       const ja = PLW.cal[S.room.id] && PLW.cal[S.room.id].a;
-      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão; :up negativo baixa a prévia' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta)') : '🖼 Parede livre: desligado', false, 3500);
+      toast(PLW.on ? (ja ? '🖼 Parede livre: ON — solte o mobi onde quiser, até no chão; :up negativo desce a prévia' : '🖼 Parede livre: ON — ande em 3 pontos ESPALHADOS para calibrar (evite linha reta); :up negativo desce a prévia') : '🖼 Parede livre: desligado', false, 3500);
     } catch (_) {}
   }
   function plwLer(loc) {
@@ -10543,14 +10543,25 @@
     return false;
   }
   // mouse -> :w= (mantém a parede que o jogo escolheu, mexe só no l=): o item aparece no mouse, até no chão
+  function plwUp() {
+    if (S.up && S.up.mode === 'on' && Number.isFinite(S.up.z)) return S.up.z;
+    if (CN.ligado && CN.ligado.up && Number.isFinite(CN.up)) return CN.up;
+    return 0;
+  }
+  function plwComUp(p) {
+    const up = plwUp();
+    if (!p || up >= 0) return p;
+    // Sem calibração o cliente usa o localY da parede. A altura negativa desce
+    // a prévia no mesmo sentido do mobi de chão; 32 px por unidade de :up.
+    return { ...p, localY: p.localY - up * (PLWS / 2) };
+  }
   function plwCorrige(room, p) {
     const cal = PLW.cal[room];
     const m = plwMouse();
     if (!cal || !cal.a || !m) return null;
     const a = cal.a, S2 = PLWS / 2;
     const u = (m.mx - cal.ox) / a;
-    const up = (S.up && S.up.mode === 'on' && Number.isFinite(S.up.z)) ? S.up.z
-      : (CN.ligado && CN.ligado.up && Number.isFinite(CN.up)) ? CN.up : 0;
+    const up = plwUp();
     if (p.side === 'r') {
       const y = p.wallY + 0.5, x = u + y;
       const z = (x + y) / 2 - (m.my - cal.oy) / a + up;
@@ -10588,7 +10599,9 @@
     if (!Number.isFinite(id) || !loc) return false;
     // com a câmera calibrada, o :w= vira o do MOUSE (o item aparece onde você soltar, até no chão);
     // sem calibração, usa o :w= que o jogo calculou (prévia na parede, como antes)
-    const eff = (PLW.cal[S.room.id] && PLW.cal[S.room.id].a) ? (plwCorrige(S.room.id, loc) || loc) : loc;
+    const eff = (PLW.cal[S.room.id] && PLW.cal[S.room.id].a)
+      ? (plwCorrige(S.room.id, loc) || loc)
+      : plwComUp(loc);
     const at = PLW.at;
     // soltou (quase) no MESMO ponto da tela onde a prévia está, com o mesmo mobi: confirma e coloca de verdade.
     // Compara pelo MOUSE (não pelo :w=): soltando no chão, o jogo pode calcular paredes/alvos diferentes a

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CobraTools",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Assistente de construção, entre outras 30 ferramentas para habblet.",
   "permissions": ["storage"],
   "action": {
