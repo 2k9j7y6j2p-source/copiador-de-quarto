@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.95
+// @version      3.0.98
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*.habblet.city/*
 // @run-at       document-start
@@ -34,7 +34,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.95';
+  const VERSION = '3.0.98';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -937,6 +937,17 @@
     [':resetconfig','Configurações','Apagar toda a configuração e dados salvo']
   ];
   const DESTRUCTIVE_COMMANDS = new Set([':empty',':emptypets',':emptybots',':pickrare',':deletegroup',':emptyrel',':pickall',':ejectall',':eject username',':kickpets',':kickbots',':resetconfig',':blockroom']);
+  function openCommandTab() {
+    if (!ui || !ui.root) return;
+    ui.cntab = 'comandos';
+    ui.cnpanel.hidden = false;
+    ui.root.appendChild(ui.cnpanel);
+    const view = ui.root.querySelector('.cnview');
+    if (view) view.dataset.cntab = 'comandos';
+    ui.root.querySelectorAll('.cntabs [data-a="cnTab"]').forEach((b) =>
+      b.setAttribute('aria-selected', String(b.dataset.cntab === 'comandos')));
+    renderBanana();
+  }
   function renderCommandCatalog() {
     if (!ui || !ui.root) return;
     const box = ui.root.querySelector('.cncommands');
@@ -989,7 +1000,7 @@
         toast(`Comando aplicado: ${finalText}`);
         return;
       }
-      if (base === ':comandos') { ui.cnpanel.hidden = false; ui.root.appendChild(ui.cnpanel); return; }
+      if (base === ':comandos') { openCommandTab(); return; }
       if (base === ':floor') { ui.tab = 'level'; ui.panel.hidden = false; ui.root.appendChild(ui.panel); render(); return; }
       if (base === ':wired' || base === ':wiredtool' || base === ':clonarwired') {
         ui.wpanel.hidden = false; ui.root.appendChild(ui.wpanel); renderW(); return;
@@ -1426,6 +1437,11 @@
       if (!ownSend && !S.bloqueado) {
         let walk = null, chat = null;
         try { walk = walkOf(data); chat = walk ? null : chatOf(data); } catch (_) { /* ignorado */ }
+        if (chat && /^\s*:comandos\s*$/i.test(chat)) {
+          openCommandTab();
+          try { toast('⌘ Comandos — catálogo completo', false, 2500); } catch (_) {}
+          return undefined;
+        }
         // Montando wired: o clique escolhe o quadrado / o mobi e o boneco não anda.
         // Autoclick: o clique escolhe o mobi e o boneco não anda.
         if ((AC.pick === 'mobi' || AC.pick === 'andar1' || AC.pick === 'andar2' || AC.pick === 'desviar') && S.room.id != null) {
@@ -8422,7 +8438,7 @@
   }
 
   // Conta só de wired: ler, copiar e colar wired (wm…), aprender (apr…) e as categorias do guia.
-  const SO_WIRED_OK = (a) => /^(wm|apr|cn|ia|vip|chat|auto)/.test(a) || ['wcat', 'close', 'stop', 'diag'].includes(a);
+  const SO_WIRED_OK = (a) => /^(wm|apr|cn|cnb|ia|vip|chat|auto)/.test(a) || ['wcat', 'close', 'stop', 'diag'].includes(a);
   function cnCreativeBackup() {
     if (S.room.id == null) { toast('Entre em um quarto primeiro', true); return; }
     const backup = snapshot();
@@ -8449,7 +8465,7 @@
   }
   async function action(a, el) {
     if (S.nivel === 'wired' && !SO_WIRED_OK(a)) { toast(`Acesso negado: sua conta tem só os wired (ler, copiar e colar). ${CONTATO}`, true, 5000); return; }
-    if (S.nivel === 'construcao' && !/^(cn|ia|vip|chat|auto)/.test(a)) { toast(`Acesso negado: sua conta tem só o Ajudante de construção. ${CONTATO}`, true, 5000); return; }
+    if (S.nivel === 'construcao' && !/^(cn|cnb|ia|vip|chat|auto)/.test(a)) { toast(`Acesso negado: sua conta tem só o Ajudante de construção. ${CONTATO}`, true, 5000); return; }
     const $ = (sel) => ui.root.querySelector(sel);
     const fail = (e) => { S.authMsg = `<span class="bad">✗ ${esc(e.message)}</span>`; };
     if (a === 'cnbRun') {
