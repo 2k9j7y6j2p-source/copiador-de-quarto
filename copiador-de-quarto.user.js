@@ -1,7 +1,7 @@
      // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.0.90
+// @version      3.0.91
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*/*
 // @run-at       document-start
@@ -34,10 +34,10 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.0.90';
+  const VERSION = '3.0.91';
   const SPLASH_URL = 'https://2k9j7y6j2p-source.github.io/copiador-de-quarto/assets/cobratools-mascote-pixel.png';
   setTimeout(() => {
-    if (typeof document !== 'undefined' && !S.room.id) {
+    if (typeof document !== 'undefined' && (!S.room || S.room.id == null)) {
       const parent = document.documentElement || document.body;
       if (!parent) return;
       const old = document.getElementById('cobratools-loading-splash');
@@ -47,10 +47,12 @@
       Object.assign(splash.style, {
         position: 'fixed', inset: '0', zIndex: '2147483647', pointerEvents: 'none',
         backgroundColor: '#0874bd', backgroundImage: `url("${SPLASH_URL}")`,
-        backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundSize: 'contain',
+        backgroundRepeat: 'no-repeat', backgroundPosition: 'center', backgroundSize: 'cover',
+        imageRendering: 'pixelated', opacity: '0', transition: 'opacity .25s ease',
       });
       parent.appendChild(splash);
-      setTimeout(() => splash.remove(), 12000);
+      requestAnimationFrame(() => { splash.style.opacity = '1'; });
+      setTimeout(() => { splash.style.opacity = '0'; setTimeout(() => splash.remove(), 300); }, 12000);
     }
   }, 0);
 
@@ -766,6 +768,7 @@
         S.room.thickness = d;
         break;
       case 'floorList':
+        hideGameSplash();
       case 'wallList': {
         const target = kind === 'floorList' ? S.floor : S.wall;
         // O Habblet reenvia listas parciais no mesmo quarto (ex.: a cada 5 s no labirinto): só a primeira substitui o que havia.
@@ -6755,6 +6758,7 @@
     .iast { border-bottom: 1px solid var(--line); }
     .cnpanel .cnview { border-top: 0; padding-bottom: 12px; }
     .cncard { margin: 10px 14px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+    .cnwallfree.ligado { border-color: rgba(75, 224, 143, .55); box-shadow: 0 0 12px rgba(75, 224, 143, .12); }
     .cnquick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-top: 8px; }
     .cnquick button { min-height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg2); color: var(--fg); cursor: pointer; }
     .cnquick button:hover { background: rgba(75, 224, 143, .14); border-color: rgba(75, 224, 143, .5); color: #fff; }
@@ -7281,7 +7285,6 @@
       <button class="fab fabchat" title="Chat čøbřǎ ťööłs: só quem tem o čøbřǎ ťööłs (arraste para mudar de lugar)">💬 Chat <span class="chn" hidden>0</span></button>
       <button class="fab fabac" title="Autoclick (arraste para mudar de lugar)">🖱 Autoclick <span class="acon" hidden>● ligado</span></button>
       <button class="fab fabrv" title="Valor do raro ao clicar num mobi (arraste para mudar de lugar)">💎 Valor do raro: ON</button>
-      <button class="fab fabplw" title="Parede livre: soltar o mobi de parede onde quiser, até no chão (arraste para mudar de lugar)">🖼 Parede livre: OFF</button>
       <div class="panel" hidden>
         <header title="arraste para mover · clique duplo: volta para o lugar de antes"><span class="hd">čøbřǎ ťööłs <span class="ver">v${VERSION}</span></span><span class="sp"></span><span class="role"></span><button class="x lo" data-a="logout" hidden>sair</button><button class="x" data-a="close" title="Fechar">[x]</button></header>
         <div class="login" hidden>
@@ -7608,6 +7611,11 @@
                 <button data-a="cnAbrirWired">⚡ Wired</button>
               </div>
             </div>
+            <div class="cncard cnwallfree">
+              <label class="chk verdinho"><input type="checkbox" data-o="cnWallFree"> <b>🖼 Parede livre</b></label>
+              <div class="plwstatus dim">Movimente o mobi de parede e leve a prévia até o lugar desejado.</div>
+              <div class="cnrow"><button data-a="cnWallFree">ligar / desligar</button><button data-a="cnWallCancel">cancelar prévia</button></div>
+            </div>
             <div class="cncard cnmodo">
               <label class="chk verdinho"><input type="checkbox" data-o="cnModo"> <b>Modo construtor ligado</b></label>
               <div class="dim" style="padding-top:4px">Ligado: as ferramentas abaixo funcionam e, quando o mobi que você está colocando acabar,
@@ -7847,6 +7855,7 @@
     }
     $('[data-o="cnUpPasso"]').addEventListener('change', (e) => { CN.upPasso = Number(e.target.value) || 0.5; $('[data-o="cnUp"]').step = String(CN.upPasso); });
     $('[data-o="cnModo"]').addEventListener('change', (e) => cnModo(e.target.checked));
+    $('[data-o="cnWallFree"]').addEventListener('change', (e) => { if (e.target.checked !== PLW.on) plwTroca(); });
     $('[data-o="cnLote"]').addEventListener('change', (e) => {
       const n = cncLote(e.target.value);
       e.target.value = n;
@@ -8062,11 +8071,6 @@
       raroValorTroca();
     });
     raroValorPinta();
-    makeDraggable(ui.fabplw, ui.fabplw, 'b-plw', true);
-    ui.fabplw.addEventListener('click', () => {
-      if (ui.fabplw.__arrastou) { ui.fabplw.__arrastou = false; return; }
-      plwTroca();
-    });
     plwPinta();
     for (const t of ['keydown', 'keyup', 'keypress']) ui.acpanel.addEventListener(t, (e) => e.stopPropagation());
     ui.fabac.addEventListener('click', () => {
@@ -8079,6 +8083,7 @@
     // onde o mouse está (modo "onde o mouse estiver"); F8 começa e para; Esc para
     document.addEventListener('mousemove', (e) => { MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.t = Date.now(); }, { capture: true, passive: true });
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && PLW.at) { plwEsquece(); plwPinta(); toast('Prévia de parede cancelada'); }
       if (e.key === 'Escape' && (AC.on || AC.pick)) acPara('você apertou Esc');
       if (e.key === 'F8' && !e.repeat) {
         e.preventDefault();
@@ -8562,6 +8567,8 @@
       renderW();
       return;
     }
+    if (a === 'cnWallFree') { plwTroca(); return; }
+    if (a === 'cnWallCancel') { plwEsquece(); plwPinta(); toast('Prévia de parede cancelada'); return; }
     if (a === 'cnHideWired') { if (!connected()) { toast('Sem conexão com o jogo', true); return; } send(OUT.CHAT, (w) => w.str(':hidewired').int(0)); lastCommandAt = Date.now(); toast('Mandei :hidewired'); return; }
     if (a === 'aprToggle') { aprToggle(); return; }
     if (a === 'aprAgora') { if (!APR.on) aprToggle(); else { APR.volta = Date.now(); aprPoe(aprWiredIds()); renderApr(); } return; }
@@ -10419,13 +10426,16 @@
     try { toast('🩺 ' + msg, false, 3000); } catch (_) {}
   }
   function plwPinta() {
-    const b = ui && ui.fabplw;
-    if (!b) return;
-    b.textContent = PLW.on ? '🖼 Parede livre: ON' : '🖼 Parede livre: OFF';
-    b.title = PLW.on
-      ? 'Clique para desligar (volta o comportamento normal do jogo). Com :up negativo, a prévia acompanha a altura falsa ao mover o mobi'
-      : 'Clique para ligar: mobi de parede vai para onde você soltar, até no chão; use com :up negativo para baixar a prévia';
-    b.style.opacity = PLW.on ? '' : '.55';
+    if (!ui || !ui.root) return;
+    const box = ui.root.querySelector('.cnwallfree');
+    if (!box) return;
+    const check = box.querySelector('[data-o="cnWallFree"]');
+    if (check) check.checked = PLW.on;
+    box.classList.toggle('ligado', PLW.on);
+    const status = box.querySelector('.plwstatus');
+    if (status) status.textContent = PLW.on
+      ? (PLW.at ? 'Prévia ativa: mova o mouse e clique novamente para confirmar.' : 'Ativo: mova o mobi de parede para criar a prévia.')
+      : 'Movimente o mobi de parede e leve a prévia até o lugar desejado.';
   }
   function plwTroca() {
     PLW.on = !PLW.on;
