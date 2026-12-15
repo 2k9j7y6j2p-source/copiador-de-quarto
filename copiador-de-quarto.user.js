@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Assistente de Construção
 // @namespace    copiador-de-quarto
-// @version      3.2.133
+// @version      3.2.134
 // @description  Assistente de construção para o Habblet: altura (:up), estado (:state), giro (:spin), compra automática e wired.
 // @match        *://*.habblet.city/*
 // @run-at       document-start
@@ -29,6 +29,30 @@
 // Dica: troque o @match acima pelo domínio do seu hotel (ex.: *://*.meuhotel.com/*) se quiser
 // que o script rode só lá.
 
+(function cobraTools() {
+  'use strict';
+  // Só roda no cliente do jogo (habblet.city/hotel). No login e no resto do site não encosta na página:
+  // nem conexão, nem botão, nem cartão. Se o login virar jogo sem recarregar, começa quando o endereço muda,
+  // antes de o jogo abrir a conexão.
+  const PAGINA = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const foraDoCliente = () => {
+    const l = PAGINA.location;
+    return !!l && typeof l.pathname === 'string' && /(^|\.)habblet\.city$/i.test(l.hostname || '') && !/^\/(hotel|client|play|jogar)/i.test(l.pathname);
+  };
+  if (foraDoCliente()) {
+    const nav = PAGINA.navigation;
+    let relogio = null;
+    const tenta = () => {
+      if (foraDoCliente()) return;
+      clearInterval(relogio);
+      if (nav && nav.removeEventListener) nav.removeEventListener('currententrychange', tenta);
+      cobraTools();
+    };
+    relogio = setInterval(tenta, 250);
+    if (nav && nav.addEventListener) nav.addEventListener('currententrychange', tenta);
+    return;
+  }
+
 (function () {
   'use strict';
 
@@ -36,7 +60,7 @@
   if (W.__roomCopier) return;
 
   const TAG = '[čøbřǎ ťööłs]';
-  const VERSION = '3.2.133';
+  const VERSION = '3.2.134';
 
   // Headers do protocolo usado pelo Nitro + Arcturus (PRODUCTION-201611291003-338511768).
   // Se o seu hotel usar outros números, as listas de mobis são detectadas pelo formato do pacote.
@@ -1409,7 +1433,7 @@
   }
   function showWelcomeCard() {
     if (typeof document === 'undefined' || !document.body || !entryIntroReady) return;
-    if (S.bloqueado) { if (entryCard) entryCard.hidden = true; return; }
+    if (S.bloqueado || foraDoCliente()) { if (entryCard) entryCard.hidden = true; return; }
     if (!entryCard) {
       entryStartedAt = Date.now();
       entryCard = document.createElement('div');
@@ -10772,6 +10796,9 @@
   // por cima do botão. A cada 1,5 s confere se o menu está na página e na frente, e o traz de volta.
   let menuGuardTimer = null;
   function cobraMenuGuard() {
+    const fora = foraDoCliente(); // voltou para o site sem recarregar: o botão e o cartão somem
+    if (ui) ui.host.toggleAttribute('data-fora', fora);
+    if (fora) { if (entryCard) entryCard.hidden = true; return; }
     if (!ui || S.bloqueado || !S.liberado || typeof document === 'undefined' || document.hidden) return;
     const host = ui.host;
     const full = document.fullscreenElement;
@@ -10820,7 +10847,7 @@
     if (!S.liberado) host.style.display = 'none';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = `
-      <style>${CSS}${COBRA_SLIME_CSS}</style>
+      <style>:host([data-fora]) { display:none!important; }${CSS}${COBRA_SLIME_CSS}</style>
       <button class="fab fabvip" title="Painéis (arraste para mudar de lugar)"><span class="mkon" hidden>📍 marcando · </span>🏠 Painéis <span class="n">0</span></button>
       <button class="fab fabcnmode" title="Modo construtor separado (arraste para mudar de lugar)">🧱 Modo construtor: OFF</button>
       <button class="fab fabcn" title="Ajudante de construção (arraste para mudar de lugar)">🧰 Ajudante de construção</button>
@@ -37690,3 +37717,4 @@ for(const event of ['keydown','keyup','keypress'])sh.addEventListener(event,e=>e
 $('close').onclick=()=>{container.style.display='none';};const RO=viewWin.ResizeObserver;const ro=typeof RO==='function'?new RO(schedule):null;ro?.observe(canvas);refresh();safeDraw();return {getProject:()=>copy(project),redraw:()=>{watchCatalog();syncMountActions();safeDraw();schedule();},destroy:()=>{ro?.disconnect();if(frame)caf(frame);container.remove();}};}
 api.mount=mount;let host,mounted;api.open=function(description){if(!host||!host.isConnected){host=document.createElement('div');Object.assign(host.style,{position:'fixed',top:'5vh',left:'0',right:'0',margin:'0 auto',width:'min(1080px,96vw)',maxHeight:'90vh',overflow:'auto',zIndex:'2147483001'});document.body.append(host);try{mounted=mount(host,true);}catch(e){host.remove();host=null;throw e;}}host.style.display='block';mounted?.redraw();if(typeof description==='string'){const sh=host.shadowRoot;sh.getElementById('prompt').value=description;sh.getElementById('gen').click();}return host;};
 })(typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis);
+})();
